@@ -1,7 +1,34 @@
 # Game (fifadllzf.xex / fifadllzf.dll): function bounds, jump tables and indirect calls
 # that the analysis does not find on its own. Each entry carries its evidence in a comment.
-# Empty until the first code generation run.
+#
+# `end` is exclusive.
 
 indirect_calls = []
 
 [functions]
+
+# First code generation (2026-12-16): the analysis stopped on 12 "UnresolvedCall" errors, unconditional
+# `b` tail branches into code that no function claims (none of these addresses is a .pdata start).
+# Each extent comes from tools/compat/tail_extent.py on the unpacked image: a forward walk from the target
+# to its first unconditional terminator, never past the next .pdata function start (given after "next").
+"82A63FA0" = { end = 0x82A63FB4 }  # 5 insns, ends in bctr; b from 0x828B1C08; next 82A63FF0
+"82A64240" = { end = 0x82A64248 }  # 2 insns, ends in b 0x82A63190; b from 0x828B1C80; next 82A64248
+"82AE0920" = { end = 0x82AE0938 }  # 6 insns, ends in bctr; b from 0x828AF1C0; next 82AE0968
+"82AE0938" = { end = 0x82AE0950 }  # 6 insns, ends in bctr; b from 0x828AF1C8; next 82AE0968
+"82BC7FD8" = { end = 0x82BC7FF0 }  # 6 insns, ends in blr; b from 0x82BCCD74; next 82BC7FF0
+"82DA6AD8" = { end = 0x82DA6AE4 }  # 3 insns, ends in blr; b from 0x828B09B0; next 82DA6B00
+"831A1808" = { end = 0x831A1810 }  # 2 insns, ends in b 0x831A0180; b from 0x831A1814; next 831A1818
+"832402A0" = { end = 0x83240340 }  # 40 insns, ends in blr; b from 0x83240344; next 83240348
+"83703ED0" = { end = 0x83703EE4 }  # 5 insns, ends in b 0x83760818; b from 0x82D8F47C; next 83703EF0
+"83704F38" = { end = 0x83704F44 }  # 3 insns, ends in b 0x8375BFF8; b from 0x82D95434; next 83704F60
+"837053A8" = { end = 0x837053AC }  # 1 insn, b 0x8375C638; b from 0x82D91ABC; next 837053D0
+"8375BFE0" = { end = 0x8375BFE4 }  # 1 insn, b 0x837822D0; b from 0x83704F34; next 8375C028
+
+# Second code generation (2026-12-16): two branches the writer could not resolve.
+# 0x83233418 (bne in sub_8323340C) -> 0x832333F8: 0x8323340C is only the bne target of 0x832333F4 inside
+# sub_83233320 (its .pdata says 34 words, to 0x832333A8, but the body runs on through 0x83233424), so the
+# two are one function. Nothing calls 0x8323340C directly.
+"83233320" = { end = 0x83233428 }
+# 0x83357D3C (b in sub_83357D00, a real bl target) -> 0x83357C98: shared code the linker merged. 0x83357C94 is
+# a blr, so 0x83357C98..0x83357D00 is a clean function of its own that both reach by a tail branch.
+"83357C98" = { end = 0x83357D00 }
