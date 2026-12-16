@@ -1,17 +1,17 @@
-# JabulaniNX - port nativo (recompilación estática) de
-# 2010 FIFA World Cup South Africa (Xbox 360) a Nintendo Switch.
+# JabulaniNX - native port (static recompilation) of
+# 2010 FIFA World Cup South Africa (Xbox 360) to Nintendo Switch.
 #
-# Dos plataformas con el mismo código:
-#   - PC     : banco de pruebas y depuración (clang, Ninja).
-#   - Switch : NRO con devkitA64 + libnx (+ deko3d desde el hito 5).
+# Two platforms, same code:
+#   - PC     : test bench and debugging (clang, Ninja).
+#   - Switch : NRO with devkitA64 + libnx (+ deko3d from milestone 5).
 #
-# Hito 0 (este commit): solo el esqueleto. El runtime ReXGlue/reNut y el código
-# recompilado se enganchan aquí en los hitos 1 y 2 (ver docs/hoja-de-ruta.md).
+# Milestone 0: skeleton only. The ReXGlue/reNut runtime and the recompiled
+# code are hooked in here in milestones 1 and 2 (see docs/roadmap.md).
 
 cmake_minimum_required(VERSION 3.25)
 
-# En Switch se usa el toolchain de devkitPro:
-#   cmake --preset switch-release   (o -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake)
+# On Switch, devkitPro's toolchain is used:
+#   cmake --preset switch-release   (or -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake)
 project(JabulaniNX VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -24,17 +24,17 @@ if(NINTENDO_SWITCH)
 else()
     set(JNX_PLATFORM "pc")
 endif()
-message(STATUS "JabulaniNX: plataforma = ${JNX_PLATFORM}")
+message(STATUS "JabulaniNX: platform = ${JNX_PLATFORM}")
 
-# --- Opciones del proyecto ---------------------------------------------------
+# --- Project options -------------------------------------------------------
 set(JNX_GAME_DIR "${CMAKE_SOURCE_DIR}/game" CACHE PATH
-    "Carpeta con TU copia del juego (default.xex, fifadllzf.xex, datos)")
+    "Folder with YOUR copy of the game (default.xex, fifadllzf.xex, data)")
 set(JNX_GENERATED_DIR "${CMAKE_SOURCE_DIR}/generated" CACHE PATH
-    "Salida del codegen (no se versiona)")
-option(JNX_USE_RENUT_BASE "Compilar contra el SDK/renderer de third_party/renut_nx_ultimate_base (hito 2+)" OFF)
-option(JNX_AUTOTEST "Integrar devkitnx (avisos [AT], replay de inputs, frame time)" ON)
+    "Code generation output (not versioned)")
+option(JNX_USE_RENUT_BASE "Build against the SDK/renderer in third_party/renut_nx_ultimate_base (milestone 2+)" OFF)
+option(JNX_AUTOTEST "Integrate devkitnx ([AT] marks, input replay, frame time)" ON)
 
-# --- Ejecutable -------------------------------------------------------------
+# --- Executable ------------------------------------------------------------
 add_executable(jabulaninx
     src/main.cpp
     src/platform/platform.h
@@ -60,7 +60,7 @@ else()
     target_compile_options(jabulaninx PRIVATE -Wall -Wextra)
 endif()
 
-# devkitnx: header único autotest.h (solo tiene sentido en la consola).
+# devkitnx: single header autotest.h (only meaningful on the console).
 set(JNX_DEVKITNX_DIR "${CMAKE_SOURCE_DIR}/third_party/devkitnx")
 if(JNX_AUTOTEST AND JNX_PLATFORM STREQUAL "switch" AND EXISTS "${JNX_DEVKITNX_DIR}/include/autotest.h")
     target_include_directories(jabulaninx PRIVATE "${JNX_DEVKITNX_DIR}/include")
@@ -70,12 +70,12 @@ elseif(JNX_PLATFORM STREQUAL "switch")
 endif()
 
 if(JNX_USE_RENUT_BASE)
-    # Hito 2: aquí entra el SDK ReXGlue con capa Horizon de la base y el código
-    # recompilado de los dos módulos (generated/default, generated/fifadllzf).
-    message(FATAL_ERROR "JNX_USE_RENUT_BASE todavía no está conectado (hito 2).")
+    # Milestone 2: the base's ReXGlue SDK with the Horizon layer and the
+    # recompiled code of both modules (generated/default, generated/fifadllzf) go here.
+    message(FATAL_ERROR "JNX_USE_RENUT_BASE is not wired up yet (milestone 2).")
 endif()
 
-# --- Empaquetado NRO (Switch) ----------------------------------------------
+# --- NRO packaging (Switch) ------------------------------------------------
 if(JNX_PLATFORM STREQUAL "switch")
     include(cmake/SwitchNro.cmake)
     jnx_make_nro(jabulaninx)

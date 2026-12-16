@@ -1,9 +1,9 @@
 # tools/
 
-Scripts propios del port (Python 3.10+, sin dependencias salvo que se diga):
+The port's own scripts (Python 3.10+, no dependencies unless stated):
 
-- extracción del juego desde la ISO a `game/`
-- conversión de vídeos VP6 con FFmpeg
-- tablero de pruebas: lanzar el partido grabado y comparar frame time con la build anterior (con devkitnx)
+- extracting the game from the ISO into `game/`
+- converting VP6 videos with FFmpeg
+- test bench: run the recorded match and compare frame times with the previous build (with devkitnx)
 
-Las herramientas genéricas (xex_info, firmas de XDK, censos de llamadas, caché de shaders DKSH) se usan desde `third_party/renut_nx_ultimate_base/tools/` y no se copian aquí.
+Generic tools (xex_info, XDK signatures, call censuses, DKSH shader cache) are used from `third_party/renut_nx_ultimate_base/tools/` and are not copied here.

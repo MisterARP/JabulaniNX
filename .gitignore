@@ -1,9 +1,9 @@
 # ==========================================================================
-# JabulaniNX - NUNCA subir material con copyright del juego.
-# Ni ISO, ni XEX, ni recursos extraídos, ni código generado a partir del juego.
+# JabulaniNX - NEVER commit copyrighted game material.
+# No ISOs, no XEXs, no extracted assets, no code generated from the game.
 # ==========================================================================
 
-# --- Imágenes de disco y ejecutables de Xbox 360 ---
+# --- Disc images and Xbox 360 executables ---
 *.iso
 *.xiso
 *.god
@@ -14,7 +14,7 @@
 *.bin
 *.img
 
-# --- Recursos del juego (contenedores y formatos de EA / X360) ---
+# --- Game assets (EA / X360 containers and formats) ---
 *.big
 *.BIG
 *.viv
@@ -38,11 +38,11 @@
 *.xdbf
 *.xbf
 
-# Carpeta donde cada uno pone SU copia del juego (solo se versiona el README)
+# Folder where each user puts THEIR copy of the game (only the README is versioned)
 /game/*
 !/game/README.md
 
-# --- Salida del codegen (código recompilado a partir del juego) ---
+# --- Code generation output (code recompiled from the game) ---
 /generated/
 **/generated/
 /config/codegen/*.toml
@@ -52,7 +52,7 @@ ppc_recomp*.cpp
 ppc_func_mapping.cpp
 *.ppc.cpp
 
-# --- Shaders y vídeos convertidos desde el juego ---
+# --- Shaders and videos converted from the game ---
 /shaders_out/
 *.dksh
 *.uam
@@ -72,15 +72,15 @@ CMakeUserPresets.json
 *.pfs0
 *.lst
 
-# --- PGO / perfiles con datos de ejecución locales ---
+# --- PGO / profiles with local run data ---
 *.profraw
 *.profdata
 *.gcda
 
-# --- Resultados de pruebas en consola (devkitnx) ---
+# --- Console test results (devkitnx) ---
 /runs/
 
-# --- Herramientas / SO ---
+# --- Tools / OS ---
 .vs/
 .vscode/
 .idea/

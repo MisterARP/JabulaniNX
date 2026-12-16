@@ -1,16 +1,16 @@
-# Submódulos de JabulaniNX.
+# JabulaniNX submodules.
 #
-# third_party/ : se compila contra ellos.
+# third_party/ : built against.
 #   git submodule update --init third_party/renut_nx_ultimate_base third_party/devkitnx
-#   (FFmpeg pesa mucho y solo hace falta en el hito 7: se baja aparte, en shallow)
+#   (FFmpeg is large and only needed for milestone 7: fetch it separately, shallow)
 #
-# reference/   : SOLO lectura, para consultar método. No se compilan ni se copia
-#                código sin revisar su licencia (skate3recomp-nx no trae LICENSE).
-#                Tienen update = none: bájalos a mano cuando hagan falta, p. ej.
+# reference/   : READ ONLY, for studying method. Not built, and no code is copied
+#                without checking its license (skate3recomp-nx has no LICENSE).
+#                They have update = none: fetch them by hand when needed, e.g.
 #   git -c submodule.reference/skate3recomp-nx.update=checkout submodule update --init reference/skate3recomp-nx
 #
-# libnx y deko3d se usan desde los paquetes de devkitPro (switch-dev, deko3d);
-# las copias de reference/ son solo para leer el código.
+# libnx and deko3d are used from the devkitPro packages (switch-dev, deko3d);
+# the copies in reference/ are only for reading the code.
 
 [submodule "third_party/renut_nx_ultimate_base"]
 	path = third_party/renut_nx_ultimate_base

@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar herramientas
+      - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build clang
-      - name: Compilar (PC)
+      - name: Build (PC)
         run: |
           cmake --preset pc-debug
           cmake --build --preset pc-debug
@@ -24,11 +24,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
-      - name: Bajar devkitnx
+      - name: Fetch devkitnx
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git submodule update --init third_party/devkitnx
-      - name: Compilar (Switch)
+      - name: Build (Switch)
         run: |
           cmake --preset switch-release
           cmake --build --preset switch-release

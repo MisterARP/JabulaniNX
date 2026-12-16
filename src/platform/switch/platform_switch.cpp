@@ -1,4 +1,4 @@
-// Plataforma Nintendo Switch: libnx (+ devkitnx para pruebas en consola).
+// Nintendo Switch platform: libnx (+ devkitnx for on-console tests).
 #include "platform/platform.h"
 
 #include <cstdio>
@@ -14,7 +14,7 @@ namespace jnx::platform {
 bool init(int argc, char** argv)
 {
 #if defined(JNX_HAVE_AUTOTEST)
-    at_init(argc, argv, 0); // sockets + nxlinkStdio + argumentos del runner
+    at_init(argc, argv, 0); // sockets + nxlinkStdio + runner arguments
 #else
     (void)argc;
     (void)argv;

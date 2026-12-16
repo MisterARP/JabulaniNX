@@ -1,25 +1,25 @@
-// Capa mínima de plataforma. Lo que cambia entre PC y Switch vive detrás de
-// esta interfaz; el código recompilado del juego nunca la llama directamente.
+// Minimal platform layer. What differs between PC and Switch lives behind
+// this interface; the recompiled game code never calls it directly.
 #pragma once
 
 #include <cstdint>
 
 namespace jnx::platform {
 
-// Inicializa la plataforma (consola, sockets/nxlink, rutas). Devuelve false si falla.
+// Initializes the platform (console, sockets/nxlink, paths). Returns false on failure.
 bool init(int argc, char** argv);
 
-// true mientras la aplicación deba seguir corriendo (appletMainLoop en Switch).
+// true while the application should keep running (appletMainLoop on Switch).
 bool running();
 
-// Marca de inicio/fin de cuadro para medir frame time (objetivo: <= 33,3 ms).
+// Frame begin/end markers for frame time measurement (target: <= 33.3 ms).
 void frame_begin();
 void frame_end();
 
-// Hito alcanzado (en Switch se reporta a devkitnx como [AT] mark).
+// Checkpoint reached (reported to devkitnx as an [AT] mark on Switch).
 void mark(const char* name);
 
-// Tiempo monotónico en microsegundos.
+// Monotonic time in microseconds.
 std::uint64_t now_us();
 
 void shutdown();

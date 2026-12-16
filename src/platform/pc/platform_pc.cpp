@@ -1,4 +1,4 @@
-// Plataforma PC: banco de pruebas y depuración.
+// PC platform: test bench and debugging.
 #include "platform/platform.h"
 
 #include <chrono>
@@ -26,7 +26,7 @@ void frame_end()
 {
     const std::uint64_t dt = now_us() - g_frame_start;
     if (dt > 33333)
-        std::printf("[frame] pico: %.2f ms (> 33,3 ms)\n", dt / 1000.0);
+        std::printf("[frame] spike: %.2f ms (> 33.3 ms)\n", dt / 1000.0);
 }
 
 void mark(const char* n) { std::printf("[mark] %s\n", n); }

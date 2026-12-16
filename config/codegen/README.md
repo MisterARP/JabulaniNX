@@ -1,12 +1,12 @@
 # config/codegen/
 
-Manifiestos del codegen (ReXGlue, formato de la base reNut), uno por módulo:
+Code generation manifests (ReXGlue, in the reNut base's format), one per module:
 
-| Archivo | Módulo | Notas |
+| File | Module | Notes |
 | --- | --- | --- |
-| `default.toml.in` | `default.xex` | Lanzador. Pequeño; carga la DLL con `XexLoadImage`. |
-| `fifadllzf.toml.in` | `fifadllzf.xex` | Todo el juego. Se declara como `[[modules]]` con su `guest_path`, igual que `EAWebkit.xex` en skate3recomp-nx. |
+| `default.toml.in` | `default.xex` | Launcher. Small; loads the DLL with `XexLoadImage`. |
+| `fifadllzf.toml.in` | `fifadllzf.xex` | The whole game. Declared as `[[modules]]` with its `guest_path`, like `EAWebkit.xex` in skate3recomp-nx. |
 
-Solo se versionan las plantillas `*.toml.in` (direcciones, huecos, jump tables y opciones). Los `.toml` resueltos y todo lo que genera el codegen van a `generated/`, que está en `.gitignore`.
+Only the `*.toml.in` templates are versioned (addresses, gaps, jump tables and options). Resolved `.toml` files and everything the code generator writes go to `generated/`, which is in `.gitignore`.
 
-> El hito 1 (codegen limpio) se trabaja en el PC del usuario; sus manifiestos se suben aquí cuando estén listos.
+> Milestone 1 (clean code generation) is being done separately; its manifests land here when they are ready.

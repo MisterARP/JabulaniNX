@@ -1,5 +1,5 @@
-# Empaquetado del NRO con las funciones de devkitPro (Switch.cmake).
-# Requiere: devkitA64, libnx y switch-tools (dkp-pacman -S switch-dev).
+# NRO packaging with devkitPro's functions (Switch.cmake).
+# Requires: devkitA64, libnx and switch-tools (dkp-pacman -S switch-dev).
 
 function(jnx_make_nro target)
     target_link_libraries(${target} PRIVATE nx)

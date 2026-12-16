@@ -1,7 +1,7 @@
-// JabulaniNX - punto de entrada del host.
+// JabulaniNX - host entry point.
 //
-// Hito 0: arranca la plataforma, imprime la versión y sale. En el hito 2 este
-// main carga default.xex recompilado, que a su vez enlaza fifadllzf.xex.
+// Milestone 0: starts the platform, prints the version and exits. In milestone 2
+// this main loads the recompiled default.xex, which in turn links fifadllzf.xex.
 
 #include <cstdio>
 
@@ -13,10 +13,10 @@ int main(int argc, char** argv)
         return 1;
 
     std::printf("JabulaniNX %s (%s)\n", JNX_VERSION, jnx::platform::name());
-    std::printf("Carpeta del juego: %s\n", JNX_GAME_DIR);
+    std::printf("Game folder: %s\n", JNX_GAME_DIR);
 
     jnx::platform::frame_begin();
-    // TODO(hito 2): cargar el runtime y arrancar el módulo recompilado.
+    // TODO(milestone 2): load the runtime and start the recompiled module.
     jnx::platform::frame_end();
     jnx::platform::mark("host_ready");
 

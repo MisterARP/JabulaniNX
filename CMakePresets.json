@@ -10,7 +10,7 @@
     },
     {
       "name": "pc-debug",
-      "displayName": "PC (banco de pruebas) - Debug",
+      "displayName": "PC (test bench) - Debug",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -20,7 +20,7 @@
     },
     {
       "name": "pc-release",
-      "displayName": "PC (banco de pruebas) - Release",
+      "displayName": "PC (test bench) - Release",
       "inherits": "pc-debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
