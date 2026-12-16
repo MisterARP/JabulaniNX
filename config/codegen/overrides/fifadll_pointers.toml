@@ -1,0 +1,331 @@
+# Code pointers the analysis misses: addresses stored in the module's data (vtables, callback tables) or built in its
+# code (lis + addi/ori), that no generated function started at and no .pdata function covers. Each one follows a block
+# end (blr, bctr, b or padding) and runs to the next generated function or the next entry. Written by
+#   python tools/analysis/data_ptr_scan.py <image> <base> generated/fifadll/fifadll_init.cpp --toml
+# on the first generated tree (2026-12-16); the first PC run stopped on one of them (0x82964568, an unregistered call).
+# Do not edit by hand: add hand-checked entries to fifadll_overrides.toml instead.
+
+[functions]
+"82650648" = { end = 0x82650650 }  # stored at 0x823027D4, 0x82314820, 0x8231484C (+12)
+"82651E40" = { end = 0x82651E50 }  # stored at 0x826558B8
+"8265A600" = { end = 0x8265A624 }  # stored at 0x82307114
+"8265A640" = { end = 0x8265A668 }  # stored at 0x8230711C
+"82686990" = { end = 0x826869B0 }  # stored at 0x8268BEDC
+"826A77C0" = { end = 0x826A77F0 }  # stored at 0x838EA148
+"826A77F0" = { end = 0x826A7820 }  # stored at 0x838EA14C
+"826AF5C8" = { end = 0x826AF5E0 }  # stored at 0x826AF660, 0x826AF880
+"82707270" = { end = 0x82707290 }  # stored at 0x82708054
+"827B6F08" = { end = 0x827B6F18 }  # stored at 0x8234B2C4, 0x8234B2CC, 0x8234B2D4 (+6)
+"827B7290" = { end = 0x827B72B8 }  # stored at 0x8234B494, 0x8234B71C, 0x82358BEC
+"827B72B8" = { end = 0x827B72E0 }  # stored at 0x8234B498, 0x8234B720, 0x82358BF0
+"827B72E0" = { end = 0x827B7308 }  # stored at 0x8234B49C, 0x8234B724, 0x82358BF4
+"827B7308" = { end = 0x827B7330 }  # stored at 0x8234B4A0, 0x8234B728, 0x82358BF8
+"827B7730" = { end = 0x827B7750 }  # stored at 0x8234B4D4, 0x8234B75C
+"827B7750" = { end = 0x827B7760 }  # stored at 0x827C0EF4, 0x827C143C
+"827B7760" = { end = 0x827B7770 }  # stored at 0x827C0A7C
+"827B7770" = { end = 0x827B7780 }  # stored at 0x827C1314
+"827B7780" = { end = 0x827B7790 }  # stored at 0x827C0CDC
+"827B7790" = { end = 0x827B77A0 }  # stored at 0x827C10F4
+"827B77A0" = { end = 0x827B77B0 }  # stored at 0x827C0904
+"827B77B0" = { end = 0x827B77C0 }  # stored at 0x827C0D2C
+"827B77C0" = { end = 0x827B77D0 }  # stored at 0x827C1144
+"827B77D0" = { end = 0x827B77E0 }  # stored at 0x827C0954
+"827B77E0" = { end = 0x827B77F0 }  # stored at 0x827C0D7C
+"82848484" = { end = 0x82848498 }  # stored at 0x8230F860
+"8286C218" = { end = 0x8286C230 }  # stored at 0x82373A64
+"828848C8" = { end = 0x828848D8 }  # stored at 0x8237CC98, 0x825701F0, 0x82579D98 (+1)
+"828B1940" = { end = 0x828B1948 }  # stored at 0x8390AAE4
+"828BE670" = { end = 0x828BE680 }  # stored at 0x82391398
+"828E5AE0" = { end = 0x828E5AF8 }  # stored at 0x823926FC
+"82960348" = { end = 0x82960350 }  # stored at 0x823AFC14
+"82964568" = { end = 0x8296457C }  # stored at 0x82853108, 0x829645AC
+"829CDF10" = { end = 0x829CDF38 }  # stored at 0x823BA34C
+"82A254F0" = { end = 0x82A25500 }  # stored at 0x823C8668
+"82A2E3D0" = { end = 0x82A2E3D8 }  # stored at 0x823C9270
+"82A2E400" = { end = 0x82A2E408 }  # stored at 0x823C9288
+"82A2E438" = { end = 0x82A2E440 }  # stored at 0x823C92A4
+"82A2E448" = { end = 0x82A2E450 }  # stored at 0x823C92AC
+"82A2E568" = { end = 0x82A2E570 }  # stored at 0x823C92E0
+"82A2E570" = { end = 0x82A2E578 }  # stored at 0x823C92E4
+"82A2E578" = { end = 0x82A2E580 }  # stored at 0x823C92E8
+"82A2E588" = { end = 0x82A2E590 }  # stored at 0x823C92F0
+"82A2E590" = { end = 0x82A2E598 }  # stored at 0x823C92F4
+"82A2E598" = { end = 0x82A2E5A0 }  # stored at 0x823C92F8
+"82A2E5A8" = { end = 0x82A2E5B0 }  # stored at 0x823C9300
+"82A2E5B0" = { end = 0x82A2E5B8 }  # stored at 0x823C9304
+"82A2E5B8" = { end = 0x82A2E5C0 }  # stored at 0x823C9308
+"82A2E5C0" = { end = 0x82A2E5D8 }  # stored at 0x823C930C
+"82A71090" = { end = 0x82A710A8 }  # stored at 0x823CD03C
+"82A8BB60" = { end = 0x82A8BB78 }  # stored at 0x823DF8EC
+"82A94630" = { end = 0x82A94660 }  # stored at 0x823D0420
+"82A94660" = { end = 0x82A94690 }  # stored at 0x823D041C
+"82A94700" = { end = 0x82A94730 }  # stored at 0x823D0414
+"82A94730" = { end = 0x82A94760 }  # stored at 0x823D0410
+"82A94760" = { end = 0x82A94790 }  # stored at 0x823D040C
+"82A94790" = { end = 0x82A94800 }  # stored at 0x823D0404
+"82A964A0" = { end = 0x82A964B0 }  # stored at 0x823D0444
+"82AC4AA8" = { end = 0x82AC4AB8 }  # stored at 0x82AC608C
+"82AC4AB8" = { end = 0x82AC4AC8 }  # stored at 0x82AC7D04, 0x82B4C1EC, 0x837B5E08 (+5)
+"82AC4AC8" = { end = 0x82AC4AD8 }  # stored at 0x82AC883C, 0x82AC8C98, 0x82AC9144
+"82AC4AD8" = { end = 0x82AC4AE8 }  # stored at 0x82AC5E9C
+"82AC4AE8" = { end = 0x82AC4AF8 }  # stored at 0x82AC6144
+"82AC4AF8" = { end = 0x82AC4B08 }  # stored at 0x82AC8868, 0x83318C98, 0x837B6680 (+3)
+"82AC4B18" = { end = 0x82AC4B28 }  # stored at 0x82AC5DDC
+"82AC4B28" = { end = 0x82AC4B38 }  # stored at 0x82AC7F08, 0x82D04598, 0x82D1F8D8 (+5)
+"82AC4B38" = { end = 0x82AC4B48 }  # stored at 0x82AC5FB0, 0x82AC64B4, 0x82AC9258
+"82AC4B48" = { end = 0x82AC4B58 }  # stored at 0x82AC6708
+"82AC4B58" = { end = 0x82AC4B68 }  # stored at 0x82AC7818, 0x82AC81C8, 0x837FFCD8 (+3)
+"82AC4B68" = { end = 0x82AC4B78 }  # stored at 0x82AC8EA4, 0x83318B30, 0x83318B58 (+6)
+"82AC4B78" = { end = 0x82AC4B88 }  # stored at 0x82AC630C, 0x82AC7B84
+"82AC4B88" = { end = 0x82AC4B98 }  # stored at 0x82AC67D4
+"82AC4B98" = { end = 0x82AC4BA8 }  # stored at 0x837B6ABC, 0x83800B50
+"82AC5D30" = { end = 0x82AC5D58 }  # stored at 0x823DFF20
+"82AC7610" = { end = 0x82AC7618 }  # stored at 0x823DFEFC
+"82AC94A0" = { end = 0x82AC94D0 }  # stored at 0x823E05F8
+"82AD2A20" = { end = 0x82AD2A58 }  # stored at 0x823E1968
+"82AD9EE8" = { end = 0x82AD9F10 }  # stored at 0x8239123C, 0x8239138C, 0x824117C0 (+3)
+"82AD9F10" = { end = 0x82AD9F48 }  # stored at 0x82391238, 0x82391388, 0x824117BC (+3)
+"82ADB100" = { end = 0x82ADB120 }  # stored at 0x82411AD0
+"82ADB120" = { end = 0x82ADB128 }  # stored at 0x82411B0C
+"82ADB398" = { end = 0x82ADB3B8 }  # stored at 0x82411B9C
+"82ADB4A8" = { end = 0x82ADB4C8 }  # stored at 0x82411C28
+"82ADB4C8" = { end = 0x82ADB4E0 }  # stored at 0x82411CF4
+"82ADB6B8" = { end = 0x82ADB6D8 }  # stored at 0x82411C78
+"82ADB6D8" = { end = 0x82ADB6F8 }  # stored at 0x82411C7C
+"82ADB768" = { end = 0x82ADB788 }  # stored at 0x82411CA0
+"82ADB868" = { end = 0x82ADB888 }  # stored at 0x82411D44
+"82ADB888" = { end = 0x82ADB8A8 }  # stored at 0x82411D48
+"82ADBAB0" = { end = 0x82ADBAD0 }  # stored at 0x82411D74
+"82ADBBD0" = { end = 0x82ADBBF0 }  # stored at 0x82411E20
+"82ADBBF0" = { end = 0x82ADBBF8 }  # stored at 0x82411E38
+"82ADBC90" = { end = 0x82ADBCA0 }  # stored at 0x824154D0
+"82ADC3E8" = { end = 0x82ADC408 }  # stored at 0x82416BFC
+"82ADC408" = { end = 0x82ADC410 }  # stored at 0x82416C00
+"82ADC448" = { end = 0x82ADC468 }  # stored at 0x82416C1C
+"82ADC468" = { end = 0x82ADC470 }  # stored at 0x82416C30
+"82ADC970" = { end = 0x82ADC990 }  # stored at 0x8240FB70
+"82ADDD38" = { end = 0x82ADDD48 }  # stored at 0x824125F8
+"82ADDD48" = { end = 0x82ADDD58 }  # stored at 0x824125F4
+"82ADDD58" = { end = 0x82ADDD68 }  # stored at 0x824125FC
+"82ADDD68" = { end = 0x82ADDD78 }  # stored at 0x82412600
+"82ADDD78" = { end = 0x82ADDD88 }  # stored at 0x82412604
+"82ADDD88" = { end = 0x82ADDD98 }  # stored at 0x82412608
+"82ADDD98" = { end = 0x82ADDDA8 }  # stored at 0x8241260C
+"82ADDDA8" = { end = 0x82ADDDB0 }  # stored at 0x82412628
+"82ADDE20" = { end = 0x82ADDE30 }  # stored at 0x82412640
+"82ADDE78" = { end = 0x82ADDE88 }  # stored at 0x8240FC6C, 0x82410670, 0x824106A0 (+30)
+"82AE4C28" = { end = 0x82AE4C30 }  # stored at 0x82412AB0
+"82AE51F8" = { end = 0x82AE5218 }  # stored at 0x82412AFC
+"82AE5238" = { end = 0x82AE5240 }  # stored at 0x82412AE4
+"82AE9E00" = { end = 0x82AE9E08 }  # stored at 0x82410390
+"82AE9EC8" = { end = 0x82AE9EE0 }  # stored at 0x82415F78
+"82AEE3A8" = { end = 0x82AEE3B8 }  # stored at 0x8240E9CC
+"82AF3370" = { end = 0x82AF3378 }  # stored at 0x82410AD0
+"82AF9560" = { end = 0x82AF9580 }  # stored at 0x82413FD0
+"82AF95A0" = { end = 0x82AF95C0 }  # stored at 0x82413FD8
+"82AFE810" = { end = 0x82AFE830 }  # stored at 0x824147F4
+"82AFEBA8" = { end = 0x82AFEBD8 }  # stored at 0x82414938
+"82B03DA8" = { end = 0x82B03DB8 }  # stored at 0x82417C70
+"82B072D8" = { end = 0x82B072F8 }  # stored at 0x82416B14
+"82B07AE8" = { end = 0x82B07B18 }  # stored at 0x82415374
+"82B0F300" = { end = 0x82B0F328 }  # stored at 0x824178EC
+"82B0F330" = { end = 0x82B0F358 }  # stored at 0x824178F4
+"82B0F360" = { end = 0x82B0F388 }  # stored at 0x824178FC
+"82B168C8" = { end = 0x82B168E0 }  # stored at 0x82416D28
+"82B168E0" = { end = 0x82B168E8 }  # stored at 0x82416D24
+"82B16930" = { end = 0x82B16948 }  # stored at 0x82416D1C
+"82B16948" = { end = 0x82B16968 }  # stored at 0x82416D18
+"82B16968" = { end = 0x82B16970 }  # stored at 0x82416D0C
+"82B16988" = { end = 0x82B169A0 }  # stored at 0x82416D08
+"82B169A0" = { end = 0x82B169B8 }  # stored at 0x82416D38
+"82B169B8" = { end = 0x82B169D0 }  # stored at 0x82416D3C
+"82B169D0" = { end = 0x82B169E8 }  # stored at 0x82416D60
+"82B169E8" = { end = 0x82B16A00 }  # stored at 0x82416D40
+"82B16A00" = { end = 0x82B16A18 }  # stored at 0x82416D48
+"82B16A18" = { end = 0x82B16A30 }  # stored at 0x82416D4C
+"82B16A30" = { end = 0x82B16A48 }  # stored at 0x82416D50
+"82B16A48" = { end = 0x82B16A60 }  # stored at 0x82416D2C
+"82B16A60" = { end = 0x82B16A78 }  # stored at 0x82416D30
+"82B16A78" = { end = 0x82B16A90 }  # stored at 0x82416D64
+"82B16A90" = { end = 0x82B16AA8 }  # stored at 0x82416D6C
+"82B16AA8" = { end = 0x82B16AC0 }  # stored at 0x82416D70
+"82B16AC0" = { end = 0x82B16AD8 }  # stored at 0x82416D74
+"82B16AD8" = { end = 0x82B16AF0 }  # stored at 0x82416D78
+"82B16AF0" = { end = 0x82B16B08 }  # stored at 0x82416D94
+"82B16B08" = { end = 0x82B16B20 }  # stored at 0x82416D98
+"82B16B20" = { end = 0x82B16B38 }  # stored at 0x82416D9C
+"82B16B38" = { end = 0x82B16B50 }  # stored at 0x82416DA0
+"82B16B50" = { end = 0x82B16B68 }  # stored at 0x82416DA4
+"82B16B68" = { end = 0x82B16BA8 }  # stored at 0x82416D04
+"82BC77A8" = { end = 0x82BC77B0 }  # stored at 0x8240F54C
+"82BC7C70" = { end = 0x82BC7C78 }  # stored at 0x8240F6B8, 0x82411908
+"82BC84D0" = { end = 0x82BC84D8 }  # stored at 0x8240FB00
+"82BC84E0" = { end = 0x82BC84E8 }  # stored at 0x8240FAEC, 0x82412224, 0x82412C84
+"82BC84E8" = { end = 0x82BC84F0 }  # stored at 0x8240FAD8, 0x82412210, 0x82412C70
+"82BC90A0" = { end = 0x82BC90B8 }  # stored at 0x824102AC
+"82BC90B8" = { end = 0x82BC90D0 }  # stored at 0x824102B0
+"82BC90D0" = { end = 0x82BC90E0 }  # stored at 0x82410308
+"82BCD110" = { end = 0x82BCD118 }  # stored at 0x8240F6C8, 0x82411918
+"82BCD238" = { end = 0x82BCD240 }  # stored at 0x82411930
+"82BCD8D8" = { end = 0x82BCD8F8 }  # stored at 0x8241200C
+"82BCD8F8" = { end = 0x82BCD908 }  # stored at 0x82412034
+"82BCE650" = { end = 0x82BCE658 }  # stored at 0x82411EE4, 0x824122E4
+"82BCE850" = { end = 0x82BCE870 }  # stored at 0x8241237C
+"82BCE870" = { end = 0x82BCE878 }  # stored at 0x82412374
+"82BD0450" = { end = 0x82BD0458 }  # stored at 0x8240FAD4, 0x8241220C, 0x82412C6C
+"82BD0458" = { end = 0x82BD0460 }  # stored at 0x8240FADC, 0x82412214, 0x82412C74
+"82BD0470" = { end = 0x82BD0478 }  # stored at 0x8240FACC, 0x82412204, 0x82412C64
+"82BD9210" = { end = 0x82BD9228 }  # stored at 0x824158C8
+"82BD9228" = { end = 0x82BD9240 }  # stored at 0x824158CC
+"82BD9340" = { end = 0x82BD9348 }  # stored at 0x8241592C, 0x825B1DD8, 0x825B1E88
+"82BD9510" = { end = 0x82BD9528 }  # stored at 0x82415B30
+"82BD9590" = { end = 0x82BD95A0 }  # stored at 0x82415B48
+"82BD9820" = { end = 0x82BD9838 }  # stored at 0x82415C88
+"82BDA2D0" = { end = 0x82BDA2D8 }  # stored at 0x82416024
+"82BDAC18" = { end = 0x82BDAC38 }  # stored at 0x82416320
+"82BDAC38" = { end = 0x82BDAC40 }  # stored at 0x824162F4
+"82BDAD68" = { end = 0x82BDAD88 }  # stored at 0x8241636C, 0x82416ED4
+"82BDAD88" = { end = 0x82BDAD90 }  # stored at 0x82416340
+"82BDCEA8" = { end = 0x82BDCEC8 }  # stored at 0x82416C24
+"82BDCEC8" = { end = 0x82BDCEE8 }  # stored at 0x82416C28
+"82BDCEE8" = { end = 0x82BDCF08 }  # stored at 0x82416C34
+"82BDCF08" = { end = 0x82BDCF28 }  # stored at 0x82416C38
+"82BDCF28" = { end = 0x82BDCF48 }  # stored at 0x82416C64
+"82BDCF48" = { end = 0x82BDCF68 }  # stored at 0x82416C68
+"82BDCF68" = { end = 0x82BDCF88 }  # stored at 0x82416C6C
+"82BDCF88" = { end = 0x82BDCFA8 }  # stored at 0x82416C40
+"82BDCFA8" = { end = 0x82BDCFB8 }  # stored at 0x82416C7C
+"82BDD390" = { end = 0x82BDD3A8 }  # stored at 0x82416CE0
+"82BDD3A8" = { end = 0x82BDD3C0 }  # stored at 0x82416CE4
+"82BDD3C0" = { end = 0x82BDD3D8 }  # stored at 0x82416CD8
+"82BDD3D8" = { end = 0x82BDD3F0 }  # stored at 0x82416CCC
+"82BDD3F0" = { end = 0x82BDD408 }  # stored at 0x82416CDC
+"82BDD408" = { end = 0x82BDD420 }  # stored at 0x82416CE8
+"82BDD420" = { end = 0x82BDD438 }  # stored at 0x82416CD0
+"82BDD438" = { end = 0x82BDD450 }  # stored at 0x82416CEC
+"82BDD450" = { end = 0x82BDD468 }  # stored at 0x82416CF0
+"82BDD468" = { end = 0x82BDD480 }  # stored at 0x82416DBC
+"82BDD480" = { end = 0x82BDD498 }  # stored at 0x82416DC0
+"82BDD498" = { end = 0x82BDD4B0 }  # stored at 0x82416DC4
+"82BDD4B0" = { end = 0x82BDD4C8 }  # stored at 0x82416DC8
+"82BDD4C8" = { end = 0x82BDD4E0 }  # stored at 0x82416CD4
+"82BDD4E0" = { end = 0x82BDD4F8 }  # stored at 0x82416D44
+"82BDD4F8" = { end = 0x82BDD500 }  # stored at 0x82416CB4
+"82BDE0D0" = { end = 0x82BDE0F0 }  # stored at 0x82416E88
+"82BDE0F0" = { end = 0x82BDE0F8 }  # stored at 0x82416E44
+"82BE65C8" = { end = 0x82BE65E8 }  # stored at 0x8241806C
+"82BE65E8" = { end = 0x82BE65F0 }  # stored at 0x82418080
+"82BFAA90" = { end = 0x82BFAAA8 }  # stored at 0x82429068
+"82BFBEC8" = { end = 0x82BFBF04 }  # stored at 0x824291C4
+"82C14328" = { end = 0x82C14350 }  # stored at 0x824289EC
+"82C1C6C8" = { end = 0x82C1C6F0 }  # stored at 0x82429180
+"82C5C820" = { end = 0x82C5C848 }  # stored at 0x8243AE18, 0x8243AE64, 0x8243AEEC
+"82C63E40" = { end = 0x82C63E58 }  # stored at 0x82C89194
+"82CCAA80" = { end = 0x82CCAA90 }  # stored at 0x8244554C
+"82D8DC88" = { end = 0x82D8DC90 }  # stored at 0x82470B10
+"82D8E170" = { end = 0x82D8E178 }  # stored at 0x82470B3C
+"82D8E178" = { end = 0x82D8E180 }  # stored at 0x82470B40
+"82D8E180" = { end = 0x82D8E188 }  # stored at 0x82470B44
+"82D913D8" = { end = 0x82D913E0 }  # stored at 0x82470C48
+"82D92770" = { end = 0x82D92780 }  # stored at 0x82470D6C
+"82D95D98" = { end = 0x82D95DA0 }  # stored at 0x82470F24
+"82DAFA60" = { end = 0x82DAFA78 }  # stored at 0x824710EC
+"82DB6810" = { end = 0x82DB6828 }  # stored at 0x82471280
+"82DB6828" = { end = 0x82DB6840 }  # stored at 0x82471284
+"82E60000" = { end = 0x82E60020 }  # stored at 0x83944480
+"82ED1F78" = { end = 0x82ED1F90 }  # stored at 0x82ED3994
+"82ED1F90" = { end = 0x82ED1FA8 }  # stored at 0x82ED38B4
+"82ED7CA0" = { end = 0x82ED7CB4 }  # stored at 0x8247FA10
+"82ED82F0" = { end = 0x82ED8308 }  # stored at 0x8247FA6C
+"82EE75C0" = { end = 0x82EE75D8 }  # stored at 0x82EED278, 0x82EED2C4
+"82EEF978" = { end = 0x82EEFA58 }  # stored at 0x82480E00
+"82F04838" = { end = 0x82F04850 }  # stored at 0x824848A0
+"82F191E8" = { end = 0x82F191F0 }  # stored at 0x824884F0
+"82F1DB78" = { end = 0x82F1DB88 }  # stored at 0x82487D24
+"82F1F230" = { end = 0x82F1F264 }  # stored at 0x8248819C
+"82F4BCC0" = { end = 0x82F4BCD0 }  # stored at 0x8248958C
+"82F4F9E8" = { end = 0x82F4F9F0 }  # stored at 0x82489554
+"82F59460" = { end = 0x82F594D0 }  # stored at 0x83930094
+"82FEFE48" = { end = 0x82FEFE60 }  # stored at 0x830102E0
+"82FEFE60" = { end = 0x82FEFE78 }  # stored at 0x83010320
+"82FF0148" = { end = 0x82FF0168 }  # stored at 0x824D2354
+"83052F60" = { end = 0x83052F78 }  # stored at 0x824D9774, 0x824D9EE4
+"83052F78" = { end = 0x83052F90 }  # stored at 0x824D9778, 0x824D9EE8
+"83052F90" = { end = 0x83052FE0 }  # stored at 0x824D97B8
+"83097598" = { end = 0x830975A0 }  # stored at 0x83084EF8, 0x83084F64
+"830CCF90" = { end = 0x830CD004 }  # stored at 0x830E61D0
+"8314E2A8" = { end = 0x8314E2F8 }  # stored at 0x824E4580, 0x824E4610
+"83188268" = { end = 0x83188298 }  # stored at 0x824E975C, 0x824ECADC, 0x824ECB44 (+10)
+"831A4E98" = { end = 0x831A4EA0 }  # stored at 0x824F1DEC, 0x824F1E84, 0x824F2014 (+2)
+"831A4EA0" = { end = 0x831A4EA8 }  # stored at 0x824F1DD4, 0x824F1E6C, 0x824F1FFC (+2)
+"831A4EA8" = { end = 0x831A4EB0 }  # stored at 0x824F1DFC
+"831A4EB8" = { end = 0x831A4EC0 }  # stored at 0x824F1DB8, 0x824F1E50, 0x824F1FE0 (+2)
+"831A4EC0" = { end = 0x831A4EC8 }  # stored at 0x824F1DB0, 0x824F1E48, 0x824F1FD8
+"831A93F0" = { end = 0x831A93F8 }  # stored at 0x824F1DC0, 0x824F1E58, 0x824F1FE8 (+2)
+"831A93F8" = { end = 0x831A9400 }  # stored at 0x824F1DB4, 0x824F1E4C, 0x824F1FDC (+2)
+"831A9400" = { end = 0x831A9408 }  # stored at 0x824F1DBC, 0x824F1E54, 0x824F1FE4 (+2)
+"831A9408" = { end = 0x831A9410 }  # stored at 0x824F2184
+"831A9418" = { end = 0x831A9420 }  # stored at 0x824F1DF8, 0x824F1E90, 0x824F2020 (+2)
+"831A9420" = { end = 0x831A9428 }  # stored at 0x824F2168, 0x824F2228
+"831A9428" = { end = 0x831A9430 }  # stored at 0x824F1DCC, 0x824F1E64, 0x824F1FF4 (+2)
+"831A96A8" = { end = 0x831A96B0 }  # stored at 0x824F1DD8, 0x824F1E70, 0x824F2000 (+2)
+"831A96B0" = { end = 0x831A96B8 }  # stored at 0x824F2244
+"831A96C0" = { end = 0x831A96C8 }  # stored at 0x824F1DD0, 0x824F1E68, 0x824F1FF8 (+2)
+"831A96C8" = { end = 0x831A96D0 }  # stored at 0x824F2138, 0x824F21F8
+"831A96D0" = { end = 0x831A96D8 }  # stored at 0x824F1DC8, 0x824F1E60, 0x824F1FF0 (+2)
+"831A9CA8" = { end = 0x831A9CC0 }  # stored at 0x824F231C
+"831AA9E0" = { end = 0x831AA9E8 }  # stored at 0x824F22B0
+"831AB750" = { end = 0x831AB758 }  # stored at 0x824F2374
+"831ABC40" = { end = 0x831ABC48 }  # stored at 0x824F2368
+"831AE4C8" = { end = 0x831AE4F4 }  # stored at 0x824F2540
+"831AE758" = { end = 0x831AE760 }  # stored at 0x824F2500
+"831BD480" = { end = 0x831BD488 }  # stored at 0x824F6450, 0x824F6454
+"83214768" = { end = 0x83214770 }  # stored at 0x8251C380
+"83220C40" = { end = 0x83220C50 }  # stored at 0x82522924
+"83227970" = { end = 0x83227988 }  # stored at 0x82522288
+"8322D960" = { end = 0x8322D978 }  # stored at 0x825229E8
+"832400C8" = { end = 0x832400D0 }  # stored at 0x8252268C
+"8324B0A0" = { end = 0x8324B0A8 }  # stored at 0x82522A38, 0x825230F8, 0x8252318C
+"83264B50" = { end = 0x83264B58 }  # stored at 0x82529030
+"83265B68" = { end = 0x83265B70 }  # stored at 0x82528F58, 0x82528F5C, 0x82528F60
+"83265E58" = { end = 0x83265E68 }  # stored at 0x82528C7C, 0x82528D0C, 0x82528DBC (+1)
+"832C0BA0" = { end = 0x832C0BA8 }  # stored at 0x8252ECD0, 0x8252EDE8, 0x8252EF00
+"832C0BA8" = { end = 0x832C0BB8 }  # stored at 0x8252ECC4
+"832C0C30" = { end = 0x832C0C38 }  # stored at 0x8252ECB4
+"832C0C38" = { end = 0x832C0C40 }  # stored at 0x8252ECB0
+"83355E30" = { end = 0x83355E40 }  # stored at 0x8253B424
+"83355EC8" = { end = 0x83355ED8 }  # stored at 0x8253B43C
+"83355F08" = { end = 0x83355F18 }  # stored at 0x8253B450, 0x8253B6A8
+"83355FA8" = { end = 0x83355FB8 }  # stored at 0x8253B470, 0x8253B6C8, 0x8253B900
+"8335A0E0" = { end = 0x8335A0E8 }  # stored at 0x82530CC0, 0x8253BBA8, 0x8253BBB4
+"83367C50" = { end = 0x83367C58 }  # stored at 0x8253B534, 0x8253B78C, 0x8253B9C4
+"83367C58" = { end = 0x83367C94 }  # stored at 0x8253B538, 0x8253B790, 0x8253B9C8
+"83367E10" = { end = 0x83367E18 }  # stored at 0x8253B554, 0x8253B7AC, 0x8253B9E4
+"83436C80" = { end = 0x83436CC0 }  # stored at 0x82544A68
+"835F7CF0" = { end = 0x835F7CF8 }  # stored at 0x825651BC
+"8365BD80" = { end = 0x8365BD88 }  # stored at 0x82588E00
+"836A2A78" = { end = 0x836A2A88 }  # stored at 0x836BE1EC
+"837A71F8" = { end = 0x837A7228 }  # stored at 0x825B1DBC, 0x825B1E6C
+"837ACD48" = { end = 0x837ACD58 }  # stored at 0x837B6344
+"837BC800" = { end = 0x837BC810 }  # stored at 0x82A93264, 0x82AC1F58, 0x82AC898C (+9)
+"837BC810" = { end = 0x837BC820 }  # stored at 0x8265E170, 0x82AC7E20, 0x837AAD70 (+4)
+"837C40B0" = { end = 0x837C40E0 }  # stored at 0x825B8814, 0x825B8854
+"837C40E0" = { end = 0x837C4110 }  # stored at 0x825B8874
+"837C4110" = { end = 0x837C4140 }  # stored at 0x825B87D4
+"837C4140" = { end = 0x837C4170 }  # stored at 0x825B8720
+"837C4170" = { end = 0x837C41A0 }  # stored at 0x825B8894, 0x825B88B4
+"837C41A0" = { end = 0x837C41D8 }  # stored at 0x825B8488
+"837C4290" = { end = 0x837C4298 }  # stored at 0x825B84D0
+"837D1600" = { end = 0x837D1644 }  # stored at 0x823D1ADC, 0x823D2ADC, 0x823DE964 (+1)
+"837D7748" = { end = 0x837D7778 }  # stored at 0x825BA520
+"837ECE50" = { end = 0x837ECE88 }  # stored at 0x825BE168
+"837ECE88" = { end = 0x837ECEC0 }  # stored at 0x825BE188
+"837ED420" = { end = 0x837ED458 }  # stored at 0x825BE038
+"837EDB90" = { end = 0x837EDBD4 }  # stored at 0x825BE1E0
+"837FD2A0" = { end = 0x837FD2B0 }  # stored at 0x837B79E8, 0x8380059C
+"837FD2B0" = { end = 0x837FD2C0 }  # stored at 0x837B89B0, 0x83800308
+"837FD2C0" = { end = 0x837FD2D0 }  # stored at 0x837B6238, 0x83800608
+"83805280" = { end = 0x838052B0 }  # stored at 0x825BFF64
+"8380A3F0" = { end = 0x8380A428 }  # stored at 0x825C0AEC
+"83884DE8" = { end = 0x83884E34 }  # stored at 0x836D3884
+"83889228" = { end = 0x83889278 }  # stored at 0x825D4DC0

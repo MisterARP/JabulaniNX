@@ -25,10 +25,10 @@ indirect_calls = []
 "8375BFE0" = { end = 0x8375BFE4 }  # 1 insn, b 0x837822D0; b from 0x83704F34; next 8375C028
 
 # Second code generation (2026-12-16): two branches the writer could not resolve.
-# 0x83233418 (bne in sub_8323340C) -> 0x832333F8: 0x8323340C is only the bne target of 0x832333F4 inside
-# sub_83233320 (its .pdata says 34 words, to 0x832333A8, but the body runs on through 0x83233424), so the
-# two are one function. Nothing calls 0x8323340C directly.
-"83233320" = { end = 0x83233428 }
+# 0x83233418 (bne in sub_8323340C) -> 0x832333F8: 0x8323340C is only the bne target of 0x832333F4, so it is no
+# function of its own. 0x832333A8, where the .pdata entry of sub_83233320 ends (34 words), is: it follows that
+# function's blr and its address is stored in data (fifadll_pointers.toml). Its body runs to 0x83233424.
+"832333A8" = { end = 0x83233428 }
 # 0x83357D3C (b in sub_83357D00, a real bl target) -> 0x83357C98: shared code the linker merged. 0x83357C94 is
 # a blr, so 0x83357C98..0x83357D00 is a clean function of its own that both reach by a tail branch.
 "83357C98" = { end = 0x83357D00 }

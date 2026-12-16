@@ -1,0 +1,35 @@
+# Code pointers the analysis misses: addresses stored in the module's data (vtables, callback tables) or built in its
+# code (lis + addi/ori), that no generated function started at and no .pdata function covers. Each one follows a block
+# end (blr, bctr, b or padding) and runs to the next generated function or the next entry. Written by
+#   python tools/analysis/data_ptr_scan.py <image> <base> generated/launcher/launcher_init.cpp --toml
+# on the first generated tree (2026-12-16); the first PC run stopped on one of them (0x82964568, an unregistered call).
+# Do not edit by hand: add hand-checked entries to launcher_overrides.toml instead.
+
+[functions]
+"82055018" = { end = 0x82055020 }  # stored at 0x820603EC
+"820550E8" = { end = 0x820550F0 }  # stored at 0x82060D9C
+"82091EC8" = { end = 0x82091EE8 }  # stored at 0x82005BFC
+"82094050" = { end = 0x82094068 }  # stored at 0x82005CD8
+"8211D800" = { end = 0x8211D808 }  # stored at 0x8201A664, 0x8201A6FC, 0x8201A88C (+2)
+"8211D808" = { end = 0x8211D810 }  # stored at 0x8201A64C, 0x8201A6E4, 0x8201A874 (+2)
+"8211D810" = { end = 0x8211D818 }  # stored at 0x8201A630, 0x8201A6C8, 0x8201A858
+"82121ED0" = { end = 0x82121ED8 }  # stored at 0x8201A670, 0x8201A708, 0x8201A898 (+2)
+"82121ED8" = { end = 0x82121EE0 }  # stored at 0x8201A66C, 0x8201A704, 0x8201A894 (+2)
+"82121EE0" = { end = 0x82121EE8 }  # stored at 0x8201A640, 0x8201A6D8, 0x8201A868 (+2)
+"82121EE8" = { end = 0x82121EF0 }  # stored at 0x8201AA14
+"82121EF8" = { end = 0x82121F00 }  # stored at 0x8201A638, 0x8201A6D0, 0x8201A860 (+2)
+"82121F00" = { end = 0x82121F08 }  # stored at 0x8201A9F8, 0x8201AA68
+"82121F08" = { end = 0x82121F10 }  # stored at 0x8201A650, 0x8201A6E8, 0x8201A878 (+2)
+"82121F10" = { end = 0x82121F18 }  # stored at 0x8201A9C8, 0x8201AA38
+"82122188" = { end = 0x82122190 }  # stored at 0x8201A634, 0x8201A6CC, 0x8201A85C (+2)
+"82122190" = { end = 0x82122198 }  # stored at 0x8201A63C, 0x8201A6D4, 0x8201A864 (+2)
+"82122198" = { end = 0x821221A0 }  # stored at 0x8201A658, 0x8201A6F0, 0x8201A880 (+2)
+"821221A0" = { end = 0x821221A8 }  # stored at 0x8201A654, 0x8201A6EC, 0x8201A87C (+2)
+"821221A8" = { end = 0x821221B0 }  # stored at 0x8201AA84
+"821221B8" = { end = 0x821221C0 }  # stored at 0x8201A644, 0x8201A6DC, 0x8201A86C (+2)
+"821227F8" = { end = 0x82122810 }  # stored at 0x8201ABA4
+"821235C0" = { end = 0x821235C8 }  # stored at 0x8201AB3C
+"82124310" = { end = 0x82124318 }  # stored at 0x8201AC00
+"821270B0" = { end = 0x821270DC }  # stored at 0x8201ADE4
+"82127340" = { end = 0x82127348 }  # stored at 0x8201ADA4
+"82135F00" = { end = 0x82135F08 }  # stored at 0x8201EBFC, 0x8201ECF8

@@ -1,0 +1,87 @@
+# JabulaniNX on the ReXGlue runtime (JNX_USE_RENUT_BASE=ON): the base's SDK, the recompiled launcher in the host
+# executable and the recompiled game DLL as its own module library, as the code generator's rexglue.cmake and
+# dll_targets.cmake would set them up (those two assume generated/ next to the manifest, which is not our layout).
+#
+# Generate the code first (tools/codegen.bat): a cross build (the Switch) cannot run the generator.
+
+set(JNX_REXSDK_DIR "${CMAKE_SOURCE_DIR}/third_party/renut_nx_ultimate_base/sdk" CACHE PATH
+    "ReXGlue SDK source tree (the reNut base's sdk/)")
+set(JNX_RECOMP_DEBUG_INFO "line-tables-only" CACHE STRING
+    "Debug info for the generated code: line-tables-only, full or none")
+
+if(NOT EXISTS "${JNX_REXSDK_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "No ReXGlue SDK at ${JNX_REXSDK_DIR}: run 'git submodule update --init third_party/renut_nx_ultimate_base' or set JNX_REXSDK_DIR")
+endif()
+foreach(_jnx_module launcher fifadll)
+    if(NOT EXISTS "${JNX_GENERATED_DIR}/${_jnx_module}/sources.cmake")
+        message(FATAL_ERROR "No generated code in ${JNX_GENERATED_DIR}/${_jnx_module}: run tools/codegen.bat first")
+    endif()
+endforeach()
+
+add_subdirectory("${JNX_REXSDK_DIR}" rexglue-sdk)
+
+# The generated code's own options (rexglue.cmake): guest SEH scopes need asynchronous EH, and line tables keep the
+# 4.8 M-instruction DLL's objects small.
+set(JNX_RECOMP_OPTIONS "")
+if(WIN32)
+    if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        list(APPEND JNX_RECOMP_OPTIONS /EHa)
+    else()
+        list(APPEND JNX_RECOMP_OPTIONS -fasync-exceptions)
+    endif()
+endif()
+if(JNX_RECOMP_DEBUG_INFO STREQUAL "none")
+    list(APPEND JNX_RECOMP_OPTIONS $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-g0>)
+elseif(JNX_RECOMP_DEBUG_INFO STREQUAL "line-tables-only")
+    list(APPEND JNX_RECOMP_OPTIONS $<$<CXX_COMPILER_ID:Clang,AppleClang>:-gline-tables-only>)
+endif()
+
+# Each generated folder's sources.cmake sets GENERATED_SOURCES.
+function(jnx_generated_sources module out_var)
+    include("${JNX_GENERATED_DIR}/${module}/sources.cmake")
+    set(${out_var} ${GENERATED_SOURCES} PARENT_SCOPE)
+endfunction()
+
+function(jnx_recomp_target target module)
+    target_include_directories(${target} PRIVATE "${JNX_GENERATED_DIR}/${module}" "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(${target} PRIVATE rex::runtime)
+    target_precompile_headers(${target} PRIVATE "${JNX_GENERATED_DIR}/${module}/${module}_pch.h")
+    target_compile_options(${target} PRIVATE ${JNX_RECOMP_OPTIONS})
+    rexglue_apply_target_settings(${target})
+endfunction()
+
+# Host executable: the app, the SDK's main and the recompiled launcher.
+jnx_generated_sources(launcher JNX_LAUNCHER_SOURCES)
+add_library(jabulaninx_launcher OBJECT ${JNX_LAUNCHER_SOURCES})
+jnx_recomp_target(jabulaninx_launcher launcher)
+
+if(WIN32)
+    add_executable(jabulaninx WIN32 src/app/main.cpp src/app/jabulani_app.h)
+else()
+    add_executable(jabulaninx src/app/main.cpp src/app/jabulani_app.h)
+endif()
+target_include_directories(jabulaninx PRIVATE "${JNX_GENERATED_DIR}/launcher" "${CMAKE_SOURCE_DIR}/src/app")
+target_link_libraries(jabulaninx PRIVATE jabulaninx_launcher rex::runtime)
+target_compile_definitions(jabulaninx PRIVATE JNX_VERSION="${PROJECT_VERSION}")
+# imgui and xxhash are private to rexruntime when the SDK is built from source; the SDK's rex_app.cpp, compiled into
+# the host, includes them (the reNut base's app/CMakeLists.txt does the same).
+foreach(_jnx_dep imgui xxhash)
+    if(TARGET ${_jnx_dep})
+        target_include_directories(jabulaninx PRIVATE $<TARGET_PROPERTY:${_jnx_dep},INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
+endforeach()
+# The SDK's Xenos GPU emulation (Vulkan or D3D12), staged next to the executable; run with --gpu_plugin=xenos.
+rexglue_configure_target(jabulaninx GPU_PLUGINS xenos)
+
+# Game DLL: the name the launcher's module registry loads (jabulani_fifadllzf), next to the executable.
+if(NOT DEFINED REXGLUE_MODULE_LIBRARY_TYPE)
+    set(REXGLUE_MODULE_LIBRARY_TYPE SHARED)
+endif()
+jnx_generated_sources(fifadll JNX_FIFADLL_SOURCES)
+add_library(jabulani_fifadllzf ${REXGLUE_MODULE_LIBRARY_TYPE} ${JNX_FIFADLL_SOURCES})
+jnx_recomp_target(jabulani_fifadllzf fifadll)
+set_target_properties(jabulani_fifadllzf PROPERTIES CXX_VISIBILITY_PRESET hidden)
+rexglue_configure_module_target(jabulani_fifadllzf HOST jabulaninx)
+if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_link_module)
+    rexglue_switch_link_module(jabulani_fifadllzf HOST jabulaninx)
+endif()

@@ -34,49 +34,48 @@ set(JNX_GENERATED_DIR "${CMAKE_SOURCE_DIR}/generated" CACHE PATH
 option(JNX_USE_RENUT_BASE "Build against the SDK/renderer in third_party/renut_nx_ultimate_base (milestone 2+)" OFF)
 option(JNX_AUTOTEST "Integrate devkitnx ([AT] marks, input replay, frame time)" ON)
 
-# --- Executable ------------------------------------------------------------
-add_executable(jabulaninx
-    src/main.cpp
-    src/platform/platform.h
-)
-
-if(JNX_PLATFORM STREQUAL "switch")
-    target_sources(jabulaninx PRIVATE src/platform/switch/platform_switch.cpp)
-else()
-    target_sources(jabulaninx PRIVATE src/platform/pc/platform_pc.cpp)
-endif()
-
-target_include_directories(jabulaninx PRIVATE src)
-target_compile_definitions(jabulaninx PRIVATE
-    JNX_VERSION="${PROJECT_VERSION}"
-    JNX_GAME_DIR="${JNX_GAME_DIR}"
-    $<$<STREQUAL:${JNX_PLATFORM},switch>:JNX_PLATFORM_SWITCH=1>
-    $<$<STREQUAL:${JNX_PLATFORM},pc>:JNX_PLATFORM_PC=1>
-)
-
-if(MSVC)
-    target_compile_options(jabulaninx PRIVATE /W4)
-else()
-    target_compile_options(jabulaninx PRIVATE -Wall -Wextra)
-endif()
-
-# devkitnx: single header autotest.h (only meaningful on the console).
-set(JNX_DEVKITNX_DIR "${CMAKE_SOURCE_DIR}/third_party/devkitnx")
-if(JNX_AUTOTEST AND JNX_PLATFORM STREQUAL "switch" AND EXISTS "${JNX_DEVKITNX_DIR}/include/autotest.h")
-    target_include_directories(jabulaninx PRIVATE "${JNX_DEVKITNX_DIR}/include")
-    target_compile_definitions(jabulaninx PRIVATE JNX_HAVE_AUTOTEST=1)
-elseif(JNX_PLATFORM STREQUAL "switch")
-    target_compile_definitions(jabulaninx PRIVATE AUTOTEST_DISABLE=1)
-endif()
-
 if(JNX_USE_RENUT_BASE)
-    # Milestone 2: the base's ReXGlue SDK with the Horizon layer and the
-    # recompiled code of both modules (generated/default, generated/fifadllzf) go here.
-    message(FATAL_ERROR "JNX_USE_RENUT_BASE is not wired up yet (milestone 2).")
+    # Milestone 2: the base's ReXGlue SDK, the recompiled launcher and the recompiled game DLL.
+    include(cmake/JabulaniRexGlue.cmake)
+else()
+    # --- Executable ------------------------------------------------------------
+    add_executable(jabulaninx
+        src/main.cpp
+        src/platform/platform.h
+    )
+
+    if(JNX_PLATFORM STREQUAL "switch")
+        target_sources(jabulaninx PRIVATE src/platform/switch/platform_switch.cpp)
+    else()
+        target_sources(jabulaninx PRIVATE src/platform/pc/platform_pc.cpp)
+    endif()
+
+    target_include_directories(jabulaninx PRIVATE src)
+    target_compile_definitions(jabulaninx PRIVATE
+        JNX_VERSION="${PROJECT_VERSION}"
+        JNX_GAME_DIR="${JNX_GAME_DIR}"
+        $<$<STREQUAL:${JNX_PLATFORM},switch>:JNX_PLATFORM_SWITCH=1>
+        $<$<STREQUAL:${JNX_PLATFORM},pc>:JNX_PLATFORM_PC=1>
+    )
+
+    if(MSVC)
+        target_compile_options(jabulaninx PRIVATE /W4)
+    else()
+        target_compile_options(jabulaninx PRIVATE -Wall -Wextra)
+    endif()
+
+    # devkitnx: single header autotest.h (only meaningful on the console).
+    set(JNX_DEVKITNX_DIR "${CMAKE_SOURCE_DIR}/third_party/devkitnx")
+    if(JNX_AUTOTEST AND JNX_PLATFORM STREQUAL "switch" AND EXISTS "${JNX_DEVKITNX_DIR}/include/autotest.h")
+        target_include_directories(jabulaninx PRIVATE "${JNX_DEVKITNX_DIR}/include")
+        target_compile_definitions(jabulaninx PRIVATE JNX_HAVE_AUTOTEST=1)
+    elseif(JNX_PLATFORM STREQUAL "switch")
+        target_compile_definitions(jabulaninx PRIVATE AUTOTEST_DISABLE=1)
+    endif()
 endif()
 
 # --- NRO packaging (Switch) ------------------------------------------------
-if(JNX_PLATFORM STREQUAL "switch")
+if(JNX_PLATFORM STREQUAL "switch" AND NOT JNX_USE_RENUT_BASE)
     include(cmake/SwitchNro.cmake)
     jnx_make_nro(jabulaninx)
 endif()

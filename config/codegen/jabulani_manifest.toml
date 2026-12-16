@@ -18,15 +18,16 @@ out_directory_path = "../../generated/launcher"
 project_name = "launcher"
 includes = [
   "overrides/launcher_overrides.toml",
+  "overrides/launcher_pointers.toml",
 ]
 
 [[modules]]
 file_path = "../../game/fifadllzf.xex"
-# To verify on first boot: the exact path the launcher passes to XexLoadImage
-# (the XEX is encrypted and compressed, so it cannot be read from the file).
+# The launcher opens it as 'fifadllzf.xex', which the VFS resolves to game:\fifadllzf.xex (first PC run, 2026-12-16).
 guest_path = 'game:\fifadllzf.xex'
 out_directory_path = "../../generated/fifadll"
 project_name = "fifadll"
 includes = [
   "overrides/fifadll_overrides.toml",
+  "overrides/fifadll_pointers.toml",
 ]
