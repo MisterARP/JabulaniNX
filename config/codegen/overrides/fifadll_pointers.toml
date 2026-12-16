@@ -3,7 +3,8 @@
 # end (blr, bctr, b or padding) and runs to the next generated function or the next entry. Written by
 #   python tools/analysis/data_ptr_scan.py <image> <base> generated/fifadll/fifadll_init.cpp --toml
 # on the first generated tree (2026-12-16); the first PC run stopped on one of them (0x82964568, an unregistered call).
-# Do not edit by hand: add hand-checked entries to fifadll_overrides.toml instead.
+# Entries that a local branch crosses (a label inside a function, such as a switch case, not a function) are
+# left out: tools/analysis/ptr_crosscheck.py. Do not edit by hand: add hand-checked entries to fifadll_overrides.toml instead.
 
 [functions]
 "82650648" = { end = 0x82650650 }  # stored at 0x823027D4, 0x82314820, 0x8231484C (+12)
@@ -158,14 +159,12 @@
 "82B16B50" = { end = 0x82B16B68 }  # stored at 0x82416DA4
 "82B16B68" = { end = 0x82B16BA8 }  # stored at 0x82416D04
 "82BC77A8" = { end = 0x82BC77B0 }  # stored at 0x8240F54C
-"82BC7C70" = { end = 0x82BC7C78 }  # stored at 0x8240F6B8, 0x82411908
 "82BC84D0" = { end = 0x82BC84D8 }  # stored at 0x8240FB00
 "82BC84E0" = { end = 0x82BC84E8 }  # stored at 0x8240FAEC, 0x82412224, 0x82412C84
 "82BC84E8" = { end = 0x82BC84F0 }  # stored at 0x8240FAD8, 0x82412210, 0x82412C70
 "82BC90A0" = { end = 0x82BC90B8 }  # stored at 0x824102AC
 "82BC90B8" = { end = 0x82BC90D0 }  # stored at 0x824102B0
 "82BC90D0" = { end = 0x82BC90E0 }  # stored at 0x82410308
-"82BCD110" = { end = 0x82BCD118 }  # stored at 0x8240F6C8, 0x82411918
 "82BCD238" = { end = 0x82BCD240 }  # stored at 0x82411930
 "82BCD8D8" = { end = 0x82BCD8F8 }  # stored at 0x8241200C
 "82BCD8F8" = { end = 0x82BCD908 }  # stored at 0x82412034
@@ -259,20 +258,8 @@
 "831A4E98" = { end = 0x831A4EA0 }  # stored at 0x824F1DEC, 0x824F1E84, 0x824F2014 (+2)
 "831A4EA0" = { end = 0x831A4EA8 }  # stored at 0x824F1DD4, 0x824F1E6C, 0x824F1FFC (+2)
 "831A4EA8" = { end = 0x831A4EB0 }  # stored at 0x824F1DFC
-"831A4EB8" = { end = 0x831A4EC0 }  # stored at 0x824F1DB8, 0x824F1E50, 0x824F1FE0 (+2)
-"831A4EC0" = { end = 0x831A4EC8 }  # stored at 0x824F1DB0, 0x824F1E48, 0x824F1FD8
-"831A93F0" = { end = 0x831A93F8 }  # stored at 0x824F1DC0, 0x824F1E58, 0x824F1FE8 (+2)
-"831A93F8" = { end = 0x831A9400 }  # stored at 0x824F1DB4, 0x824F1E4C, 0x824F1FDC (+2)
-"831A9400" = { end = 0x831A9408 }  # stored at 0x824F1DBC, 0x824F1E54, 0x824F1FE4 (+2)
-"831A9408" = { end = 0x831A9410 }  # stored at 0x824F2184
-"831A9418" = { end = 0x831A9420 }  # stored at 0x824F1DF8, 0x824F1E90, 0x824F2020 (+2)
-"831A9420" = { end = 0x831A9428 }  # stored at 0x824F2168, 0x824F2228
-"831A9428" = { end = 0x831A9430 }  # stored at 0x824F1DCC, 0x824F1E64, 0x824F1FF4 (+2)
 "831A96A8" = { end = 0x831A96B0 }  # stored at 0x824F1DD8, 0x824F1E70, 0x824F2000 (+2)
 "831A96B0" = { end = 0x831A96B8 }  # stored at 0x824F2244
-"831A96C0" = { end = 0x831A96C8 }  # stored at 0x824F1DD0, 0x824F1E68, 0x824F1FF8 (+2)
-"831A96C8" = { end = 0x831A96D0 }  # stored at 0x824F2138, 0x824F21F8
-"831A96D0" = { end = 0x831A96D8 }  # stored at 0x824F1DC8, 0x824F1E60, 0x824F1FF0 (+2)
 "831A9CA8" = { end = 0x831A9CC0 }  # stored at 0x824F231C
 "831AA9E0" = { end = 0x831AA9E8 }  # stored at 0x824F22B0
 "831AB750" = { end = 0x831AB758 }  # stored at 0x824F2374

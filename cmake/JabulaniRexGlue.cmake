@@ -62,6 +62,9 @@ else()
 endif()
 target_include_directories(jabulaninx PRIVATE "${JNX_GENERATED_DIR}/launcher" "${CMAKE_SOURCE_DIR}/src/app")
 target_link_libraries(jabulaninx PRIVATE jabulaninx_launcher rex::runtime)
+if(WIN32)
+    target_link_libraries(jabulaninx PRIVATE winmm)  # timeBeginPeriod (src/app/jabulani_app.h)
+endif()
 target_compile_definitions(jabulaninx PRIVATE JNX_VERSION="${PROJECT_VERSION}")
 # imgui and xxhash are private to rexruntime when the SDK is built from source; the SDK's rex_app.cpp, compiled into
 # the host, includes them (the reNut base's app/CMakeLists.txt does the same).

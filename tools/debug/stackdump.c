@@ -6,15 +6,28 @@
 #include <tlhelp32.h>
 #include <stdio.h>
 
-static int module_of(HANDLE proc, ULONG64 addr, char *out, size_t n, ULONG64 *rva) {
+static struct { ULONG64 base, size; char name[64]; } g_mods[1024];
+static int g_nmods;
+
+static void load_modules(HANDLE proc) {
   HMODULE mods[1024]; DWORD need;
-  if (!EnumProcessModulesEx(proc, mods, sizeof mods, &need, LIST_MODULES_ALL)) return 0;
-  for (DWORD i = 0; i < need / sizeof(HMODULE); i++) {
+  if (!EnumProcessModulesEx(proc, mods, sizeof mods, &need, LIST_MODULES_ALL)) return;
+  for (DWORD i = 0; i < need / sizeof(HMODULE) && g_nmods < 1024; i++) {
     MODULEINFO mi;
-    if (GetModuleInformation(proc, mods[i], &mi, sizeof mi) && addr >= (ULONG64)mi.lpBaseOfDll &&
-        addr < (ULONG64)mi.lpBaseOfDll + mi.SizeOfImage) {
-      GetModuleBaseNameA(proc, mods[i], out, (DWORD)n);
-      *rva = addr - (ULONG64)mi.lpBaseOfDll;
+    if (!GetModuleInformation(proc, mods[i], &mi, sizeof mi)) continue;
+    g_mods[g_nmods].base = (ULONG64)mi.lpBaseOfDll;
+    g_mods[g_nmods].size = mi.SizeOfImage;
+    GetModuleBaseNameA(proc, mods[i], g_mods[g_nmods].name, sizeof g_mods[g_nmods].name);
+    g_nmods++;
+  }
+}
+
+static int module_of(HANDLE proc, ULONG64 addr, char *out, size_t n, ULONG64 *rva) {
+  (void)proc;
+  for (int i = 0; i < g_nmods; i++) {
+    if (addr >= g_mods[i].base && addr < g_mods[i].base + g_mods[i].size) {
+      snprintf(out, n, "%s", g_mods[i].name);
+      *rva = addr - g_mods[i].base;
       return 1;
     }
   }
@@ -38,6 +51,7 @@ int main(int argc, char **argv) {
     ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, DBG_CONTINUE);
   }
   HANDLE proc = OpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
+  load_modules(proc);
   HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
   THREADENTRY32 te = {sizeof te};
   for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
