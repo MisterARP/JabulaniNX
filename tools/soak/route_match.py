@@ -22,6 +22,7 @@ ap.add_argument('--cpu', action='store_true', help='CPU vs CPU: no side picked, 
 ap.add_argument('--stadium', type=int, default=0, help='RIGHT presses on STADIUM in the pre-match menu')
 ap.add_argument('--weather', type=int, default=0, help='RIGHT presses on WEATHER')
 ap.add_argument('--stop-at-prematch', action='store_true')
+ap.add_argument('--resume', action='store_true', help='the game is already on Play Match in the pre-match menu: press A from there')
 ap.add_argument('--extra', default='', help='more runtime options, space separated')
 A = ap.parse_args()
 run, minutes = A.run, A.minutes
@@ -64,7 +65,8 @@ def wait_change(name, timeout, every=2.0):
     return None
 
 
-py('start', run, '--log_fps_seconds=10', *A.extra.split())
+if not A.resume:
+    py('start', run, '--log_fps_seconds=10', *A.extra.split())
 os.makedirs(out, exist_ok=True)
 tl = open(os.path.join(out, 'timeline.txt'), 'w')
 mark('launched')
@@ -83,63 +85,66 @@ def near(img, ref_name, limit=6000):
 
 # Language screen (A confirms), title (START), autosave notice (A), main menu: each recognised from a reference shot
 # (tools/soak/ref), checked every second from 10 s on.
-time.sleep(10)
-k = 0
-while time.time() - t0 < 300:
-    img = shot('boot')
-    if img is None:
+if A.resume:
+    py('press', 'A')
+else:
+    time.sleep(10)
+    k = 0
+    while time.time() - t0 < 300:
+        img = shot('boot')
+        if img is None:
+            time.sleep(1)
+            continue
+        if near(img, 'main_menu', 10000):
+            break
+        if near(img, 'language'):
+            py('press', 'A')
+            mark('language: A')
+        elif near(img, 'autosave'):
+            py('press', 'A')
+            mark('autosave notice: A')
+        elif near(img, 'title', 8000):
+            py('press', 'START')
+            mark('title: START')
+        k += 1
         time.sleep(1)
-        continue
-    if near(img, 'main_menu', 10000):
-        break
-    if near(img, 'language'):
-        py('press', 'A')
-        mark('language: A')
-    elif near(img, 'autosave'):
-        py('press', 'A')
-        mark('autosave notice: A')
-    elif near(img, 'title', 8000):
-        py('press', 'START')
-        mark('title: START')
-    k += 1
-    time.sleep(1)
-mark('main menu')
-py('press', 'START')  # quick match
-time.sleep(8)
-# The pre-match menu (stadium, weather) only comes after picking a side; for CPU vs CPU with settings, pick the home
-# side, set them, back out with B and put the controller back in the middle.
-settings = A.stadium or A.weather
-if not A.cpu or settings:
-    py('hold', '-32000', '0', '0.6')  # controller to the home side
-    time.sleep(2)
-py('press', 'A')
-time.sleep(5)
-shot('prematch')
-mark('pre-match')
-if settings:
-    py('press', *(['DOWN'] * 5), *(['RIGHT'] * A.stadium), 'DOWN', *(['RIGHT'] * A.weather))
-    time.sleep(1)
-    shot('prematch_set')
-    mark(f'stadium +{A.stadium}, weather +{A.weather}')
-    if A.cpu:
-        py('press', 'B')
-        time.sleep(4)
-        py('hold', '32000', '0', '0.6')  # controller back to the middle
+    mark('main menu')
+    py('press', 'START')  # quick match
+    time.sleep(8)
+    # The pre-match menu (stadium, weather) only comes after picking a side; for CPU vs CPU with settings, pick the home
+    # side, set them, back out with B and put the controller back in the middle.
+    settings = A.stadium or A.weather
+    if not A.cpu or settings:
+        py('hold', '-32000', '0', '0.6')  # controller to the home side
         time.sleep(2)
-        shot('sides_cpu')
-        py('press', 'A')
-        time.sleep(4)
-    else:
-        py('press', *(['UP'] * 6))
+    py('press', 'A')
+    time.sleep(5)
+    shot('prematch')
+    mark('pre-match')
+    if settings:
+        py('press', *(['DOWN'] * 5), *(['RIGHT'] * A.stadium), 'DOWN', *(['RIGHT'] * A.weather))
         time.sleep(1)
-if A.cpu:  # "You have not selected a side... advance?" with No selected: Yes, then straight to loading
-    shot('noside')
-    py('press', 'UP', 'A')
-    mark('CPU vs CPU: Yes')
-if A.stop_at_prematch:
-    sys.exit(0)
-if not A.cpu:
-    py('press', 'A')  # Play Match
+        shot('prematch_set')
+        mark(f'stadium +{A.stadium}, weather +{A.weather}')
+        if A.cpu:
+            py('press', 'B')
+            time.sleep(4)
+            py('hold', '32000', '0', '0.6')  # controller back to the middle
+            time.sleep(2)
+            shot('sides_cpu')
+            py('press', 'A')
+            time.sleep(4)
+        else:
+            py('press', *(['UP'] * 6))
+            time.sleep(1)
+    if A.cpu:  # "You have not selected a side... advance?" with No selected: Yes, then straight to loading
+        shot('noside')
+        py('press', 'UP', 'A')
+        mark('CPU vs CPU: Yes')
+    if A.stop_at_prematch:
+        sys.exit(0)
+    if not A.cpu:
+        py('press', 'A')  # Play Match
 mark('match loading')
 def green(img):
     px = img.convert('RGB').resize((32, 18)).getdata()
