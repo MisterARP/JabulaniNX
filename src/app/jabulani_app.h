@@ -43,12 +43,16 @@ class JabulaniApp : public rex::ReXApp {
 #endif
   }
 
-  // Options of the GPU plugin, which loads after OnPreSetup.
-  void OnPostSetup() override {
-    // The game binds textures whose fetch constant has type 2 ("invalid texture") in menus and matches (about 17,000
-    // warnings in a half, PC run 2026-12-16). The console samples them as ordinary textures; skipping them draws
-    // black squares and the warnings themselves cost time.
-    if (!rex::cvar::SetFlagByName("gpu_allow_invalid_fetch_constants", "true"))
-      REXLOG_WARN("jabulani: gpu_allow_invalid_fetch_constants not set (no GPU plugin option of that name)");
+  // Defaults for options of the GPU plugin. It loads after OnPreSetup and registers its options late; values from the
+  // built-in config wait for that registration, and a user config or the command line still overrides them.
+  std::string_view BuiltInConfig() const override {
+    return
+        // The game binds textures whose fetch constant has type 2 ("invalid texture") in menus and matches (about
+        // 17,000 warnings in a half). The console samples them as ordinary textures; skipping them drew black squares.
+        "gpu_allow_invalid_fetch_constants = true\n"
+        // D3D12 render targets through rasterizer-ordered views. With the default on an NVIDIA GPU (RTV) the match
+        // loading screen, the cut-scene wipes and replay transitions came out pure black for seconds; with ROV they
+        // draw, and the pitch shows 10 s after Play Match instead of 35 (PC runs r1/r2, 2026-12-16).
+        "render_target_path_d3d12 = \"rov\"\n";
   }
 };

@@ -81,7 +81,15 @@ def main():
         print(path)
     elif cmd == 'stop':
         run, pid = state()
-        subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
+        # A normal close first (WM_CLOSE), so the runtime finishes writing the shader and pipeline caches.
+        subprocess.run(['taskkill', '/PID', str(pid)], capture_output=True)
+        for _ in range(20):
+            if str(pid) not in subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True,
+                                              text=True).stdout:
+                break
+            time.sleep(0.5)
+        else:
+            subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
         print('stopped', pid)
 
 

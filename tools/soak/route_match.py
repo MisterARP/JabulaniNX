@@ -17,11 +17,12 @@ from soak import capture, find_window  # noqa: E402
 import argparse
 ap = argparse.ArgumentParser()
 ap.add_argument('run')
-ap.add_argument('minutes', type=float, nargs='?', default=6)
+ap.add_argument('minutes', type=float, nargs='?', default=2)
 ap.add_argument('--cpu', action='store_true', help='CPU vs CPU: no side picked, Yes on the warning')
 ap.add_argument('--stadium', type=int, default=0, help='RIGHT presses on STADIUM in the pre-match menu')
 ap.add_argument('--weather', type=int, default=0, help='RIGHT presses on WEATHER')
 ap.add_argument('--stop-at-prematch', action='store_true')
+ap.add_argument('--extra', default='', help='more runtime options, space separated')
 A = ap.parse_args()
 run, minutes = A.run, A.minutes
 out = os.path.join(ROOT, 'out', 'soak', run)
@@ -63,7 +64,7 @@ def wait_change(name, timeout, every=2.0):
     return None
 
 
-py('start', run, '--log_fps_seconds=10')
+py('start', run, '--log_fps_seconds=10', *A.extra.split())
 os.makedirs(out, exist_ok=True)
 tl = open(os.path.join(out, 'timeline.txt'), 'w')
 mark('launched')
@@ -140,25 +141,44 @@ if A.stop_at_prematch:
 if not A.cpu:
     py('press', 'A')  # Play Match
 mark('match loading')
-for k in range(90):  # a shot every 2 s while the match loads and its intro plays
+def green(img):
+    px = img.convert('RGB').resize((32, 18)).getdata()
+    return sum(1 for r, g, b in px if g > r + 15 and g > b + 15) * 100 // 576
+
+
+# The load: a shot every 2 s; the first picture with the pitch ends the load, a long run of pitch (the intro over,
+# play under way) ends the watch.
+first_pitch, pitch_run, load_t0 = None, 0, time.time()
+for k in range(120):
     time.sleep(2)
-    shot(f'load_{k:02d}')
+    img = shot(f'load_{k:03d}')
+    g = green(img) if img else 0
+    if g > 20 and first_pitch is None:
+        first_pitch = time.time() - load_t0
+        mark(f'pitch on screen: load took {first_pitch:.0f} s')
+    pitch_run = pitch_run + 1 if g > 85 else 0
+    if pitch_run >= 8:
+        break
 mark('load watch done')
 rng = random.Random(7)
 end = time.time() + minutes * 60
-n = 0
+n, live = 0, True
 while time.time() < end:
     lx, ly = rng.randint(-32000, 32000), rng.randint(-32000, 32000)
     r = rng.random()
-    b = 0 if A.cpu else BITS['A'] if r < 0.25 else BITS['X'] if r < 0.35 else 0
+    # Pass and shoot only while the wide match camera is up (mostly pitch on screen). A or X during a goal
+    # celebration, a replay or a cut-scene skips it, and those are what the test should see.
+    b = BITS['A'] if r < 0.25 else BITS['X'] if r < 0.35 else 0
+    if A.cpu or not live:
+        b = 0
     if A.cpu:
         lx = ly = 0
     for k in range(4):
         write(b if k == 0 else 0, lx, ly)
         time.sleep(0.5)
     n += 1
-    if n % 15 == 0:
-        shot(f'play_{int(time.time() - t0):04d}')
+    img = shot(f'play_{int(time.time() - t0):04d}') if n % 5 == 0 else shot('_live')
+    live = bool(img) and green(img) > 85
 write()
 mark('played')
 py('stop')
