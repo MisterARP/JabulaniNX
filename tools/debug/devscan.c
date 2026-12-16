@@ -34,7 +34,9 @@ int main(int argc, char **argv) {
     a = rb + rs;
   }
   if (!best) { fprintf(stderr, "no window\n"); return 1; }
-  unsigned long long dev = best_at - 0x40;
+  /* The call table's first ten entries (states 0-9, unused) point at a stub outside Direct3D's range: the window starts at
+     index 10 (ZEnable), device + 0x40 + 10 * 4. */
+  unsigned long long dev = best_at - 0x68;
   printf("best window at guest %08llX (%d of 101 words in range); device guess %08llX\n", best_at - VBASE, best, dev - VBASE);
   unsigned char *d = malloc(0x5F00); SIZE_T got = 0;
   ReadProcessMemory(p, (void *)dev, d, 0x5F00, &got);
