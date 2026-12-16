@@ -109,6 +109,9 @@ sub_824D3FE0  82728238  D3D_CleanupGprAllocationSetup: 70 (ref 69)
 sub_824E67C8  82724B80  D3DDevice_SetScreenExtentQueryMode: ResetAllState calls it; 28 (ref 28)
 sub_824D4470  82728570  D3DDevice_SetVertexShaderConstantB: bool constants at +4*(2528 + i/32); 23 (ref 23)
 sub_824D44D0  827285D0  D3DDevice_SetPixelShaderConstantB: the next 23-instruction function, as in the base
+# Tiling: the base's raw hooks of XDK 2.0.5632's forms (draw.cpp BANJO_RENUT_HOOK_RAW)
+sub_824EFBC8  827300D0  D3DDevice_BeginTiling: stores TileCount +12924 and the targets at TilingSurfaces +12904..+12920, the tile rects at +12928; 219
+sub_824F0150  82730440  D3DDevice_EndTiling: resolves through Resolve sub_827310C8 (twice), clears TilingSurfaces; 302
 # Optional, unhooked in the base (found on the way)
-# D3D_CDevice_AllocateInlineData 827326A8 (58, ref 58), D3DDevice_GetStreamSource 8271F810, D3DDevice_EndTiling? 827300D0,
-# D3DDevice_BeginTiling? 82730440, SetVertexShaderConstantI 82724510, SetPixelShaderConstantI 82724568 (aligned).
+# D3D_CDevice_AllocateInlineData 827326A8 (58, ref 58), D3DDevice_GetStreamSource 8271F810,
+# SetVertexShaderConstantI 82724510, SetPixelShaderConstantI 82724568 (aligned).
