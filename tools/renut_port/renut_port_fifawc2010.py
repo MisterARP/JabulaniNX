@@ -76,7 +76,10 @@ DATA = {
     0x820FA9D0: 0x82325BF8,  # the format table, u16 x 64 (bits per pixel in the low byte), texture layout functions
     0x8315E830: 0x839AE288,  # the HiZ owner: CreateSurface sub_82723BC0, D3DResource_Destroy sub_82721588
     0x82AD8E48: 0x838EF4B0,  # the render state table {getter, setter, default} x 101 (d3d_state_tables.py)
-    0x82AD9308: 0x838EF96C,  # the sampler state table right after it, {default, getter, setter} x 20
+    # The sampler state table, {getter, setter, default} x 20, 4 bytes after the render table's end: D3D_InitializeApiState
+    # sub_82735EE8 walks it from 0x838EF970 (0x838EF96C made the device's SetSamplerState calls reach the getters,
+    # so the game's filters never landed and every texture was point-sampled with 16:1 anisotropy)
+    0x82AD9308: 0x838EF970,
 }
 # Hand-checked edits (file under renut_engine/gpu, the exact text, its replacement), applied after the rewrite.
 FIXUPS = [

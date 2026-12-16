@@ -46,12 +46,12 @@ def mark(what):
     tl.flush()
 
 
-def shot(name):
+def shot(name, full=False):
     _, pid = state()
     h = find_window(pid)
     img = capture(h) if h else None
     if img:
-        img.resize((960, 540)).save(os.path.join(out, name + '.png'))
+        (img if full else img.resize((960, 540))).save(os.path.join(out, name + '.png'))
     return img
 
 
@@ -159,7 +159,7 @@ def green(img):
 first_pitch, pitch_run, load_t0 = None, 0, time.time()
 for k in range(120):
     time.sleep(2)
-    img = shot(f'load_{k:03d}')
+    img = shot(f'load_{k:03d}', full=True)
     g = green(img) if img else 0
     if g > 20 and first_pitch is None:
         first_pitch = time.time() - load_t0
@@ -168,6 +168,7 @@ for k in range(120):
     if pitch_run >= 8:
         break
 mark('load watch done')
+intro = [f'load_{i:03d}' for i in range(k + 1)]  # the shots from the pitch's first frame to the match camera
 rng = random.Random(7)
 end = time.time() + minutes * 60
 n, live = 0, True
@@ -185,9 +186,34 @@ while time.time() < end:
         write(b if k == 0 else 0, lx, ly)
         time.sleep(0.5)
     n += 1
-    img = shot(f'play_{int(time.time() - t0):04d}') if n % 5 == 0 else shot('_live')
+    img = shot(f'play_{int(time.time() - t0):04d}', full=True) if n % 5 == 0 else shot('_live')
     live = bool(img) and green(img) > 85
 write()
 mark('played')
+
+
+def keep_key_shots():
+    """The owner's rule (2026-12-16): every test match keeps 2 shots of the walk-out, 2 of the line-up and 5 of play,
+    in out/soak/<run>/key, to compare with the emulated reference. The intro's shots (pitch on screen up to the match
+    camera) are split in halves: the walk-out first, the line-up after; play's are spread over the half."""
+    import shutil
+    key = os.path.join(out, 'key')
+    os.makedirs(key, exist_ok=True)
+    have = lambda n: os.path.exists(os.path.join(out, n + '.png'))
+    seen = [n for n in intro if have(n)]
+    if first_pitch is not None:
+        start = int(first_pitch // 2)
+        seen = seen[start:] or seen
+    half = len(seen) // 2
+    pick = lambda lst, m: [lst[(i + 1) * len(lst) // (m + 1)] for i in range(m)] if len(lst) >= m else lst
+    plays = sorted(f[:-4] for f in os.listdir(out) if f.startswith('play_') and f.endswith('.png'))
+    groups = [('walkout', pick(seen[:half], 2)), ('lineup', pick(seen[half:], 2)), ('gameplay', pick(plays, 5))]
+    for label, names in groups:
+        for i, n in enumerate(names, 1):
+            shutil.copy(os.path.join(out, n + '.png'), os.path.join(key, f'{label}_{i}.png'))
+    mark('key shots: ' + ', '.join(f'{label} {len(names)}' for label, names in groups) + f' in {key}')
+
+
+keep_key_shots()
 py('stop')
 mark('stopped')
