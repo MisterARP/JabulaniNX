@@ -1,5 +1,6 @@
 """Boot to a quick match on the virtual pad and play the first half: the route found on 2026-12-16 (language, title,
-autosave notice, main menu START = quick match CRC vs HON, controller to the home side, Play Match). Logs the frame
+autosave notice, main menu START = quick match, CPU vs CPU by default: no side picked, Yes on the warning; --human
+puts the controller on the home side and presses Play Match). Logs the frame
 rate every 10 s (log_fps_seconds) and the time of each step to out/soak/<run>/timeline.txt.
 
   python -P tools/soak/route_match.py <run> [minutes of play]
@@ -18,13 +19,15 @@ import argparse
 ap = argparse.ArgumentParser()
 ap.add_argument('run')
 ap.add_argument('minutes', type=float, nargs='?', default=2)
-ap.add_argument('--cpu', action='store_true', help='CPU vs CPU: no side picked, Yes on the warning')
+ap.add_argument('--human', action='store_true',
+                help='pick the home side; the default is CPU vs CPU: no side picked, Up + A (Yes) on the warning')
 ap.add_argument('--stadium', type=int, default=0, help='RIGHT presses on STADIUM in the pre-match menu')
 ap.add_argument('--weather', type=int, default=0, help='RIGHT presses on WEATHER')
 ap.add_argument('--stop-at-prematch', action='store_true')
 ap.add_argument('--resume', action='store_true', help='the game is already on Play Match in the pre-match menu: press A from there')
 ap.add_argument('--extra', default='', help='more runtime options, space separated')
 A = ap.parse_args()
+A.cpu = not A.human  # the owner's rule for test runs (2026-12-16): the machine plays both sides
 run, minutes = A.run, A.minutes
 out = os.path.join(ROOT, 'out', 'soak', run)
 t0 = time.time()
