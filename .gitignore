@@ -1,0 +1,93 @@
+# ==========================================================================
+# JabulaniNX - NUNCA subir material con copyright del juego.
+# Ni ISO, ni XEX, ni recursos extraídos, ni código generado a partir del juego.
+# ==========================================================================
+
+# --- Imágenes de disco y ejecutables de Xbox 360 ---
+*.iso
+*.xiso
+*.god
+*.xex
+*.xexp
+*.xcp
+*.stfs
+*.bin
+*.img
+
+# --- Recursos del juego (contenedores y formatos de EA / X360) ---
+*.big
+*.BIG
+*.viv
+*.sb
+*.sbr
+*.abk
+*.ast
+*.vp6
+*.xma
+*.wma
+*.xwb
+*.xsb
+*.xgs
+*.rx2
+*.rx3
+*.fsh
+*.dds
+*.xpr
+*.xvd
+*.xpd
+*.xdbf
+*.xbf
+
+# Carpeta donde cada uno pone SU copia del juego (solo se versiona el README)
+/game/*
+!/game/README.md
+
+# --- Salida del codegen (código recompilado a partir del juego) ---
+/generated/
+**/generated/
+/config/codegen/*.toml
+!/config/codegen/*.toml.in
+*_recomp.*.cpp
+ppc_recomp*.cpp
+ppc_func_mapping.cpp
+*.ppc.cpp
+
+# --- Shaders y vídeos convertidos desde el juego ---
+/shaders_out/
+*.dksh
+*.uam
+/videos_out/
+
+# --- Builds ---
+/build/
+/build-*/
+/out/
+CMakeUserPresets.json
+*.nro
+*.nso
+*.nsp
+*.nacp
+*.elf
+*.map
+*.pfs0
+*.lst
+
+# --- PGO / perfiles con datos de ejecución locales ---
+*.profraw
+*.profdata
+*.gcda
+
+# --- Resultados de pruebas en consola (devkitnx) ---
+/runs/
+
+# --- Herramientas / SO ---
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+*.log

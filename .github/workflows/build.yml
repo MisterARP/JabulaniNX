@@ -1,0 +1,38 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar herramientas
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - name: Compilar (PC)
+        run: |
+          cmake --preset pc-debug
+          cmake --build --preset pc-debug
+          ./build/pc-debug/jabulaninx
+
+  switch:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Bajar devkitnx
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init third_party/devkitnx
+      - name: Compilar (Switch)
+        run: |
+          cmake --preset switch-release
+          cmake --build --preset switch-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jabulaninx-nro
+          path: build/switch-release/jabulaninx.nro

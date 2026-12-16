@@ -1,0 +1,46 @@
+# Submódulos de JabulaniNX.
+#
+# third_party/ : se compila contra ellos.
+#   git submodule update --init third_party/renut_nx_ultimate_base third_party/devkitnx
+#   (FFmpeg pesa mucho y solo hace falta en el hito 7: se baja aparte, en shallow)
+#
+# reference/   : SOLO lectura, para consultar método. No se compilan ni se copia
+#                código sin revisar su licencia (skate3recomp-nx no trae LICENSE).
+#                Tienen update = none: bájalos a mano cuando hagan falta, p. ej.
+#   git -c submodule.reference/skate3recomp-nx.update=checkout submodule update --init reference/skate3recomp-nx
+#
+# libnx y deko3d se usan desde los paquetes de devkitPro (switch-dev, deko3d);
+# las copias de reference/ son solo para leer el código.
+
+[submodule "third_party/renut_nx_ultimate_base"]
+	path = third_party/renut_nx_ultimate_base
+	url = https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base.git
+	branch = main
+[submodule "third_party/devkitnx"]
+	path = third_party/devkitnx
+	url = https://github.com/tbittech/devkitnx.git
+[submodule "third_party/ffmpeg"]
+	path = third_party/ffmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
+	shallow = true
+	update = none
+[submodule "reference/skate3recomp-nx"]
+	path = reference/skate3recomp-nx
+	url = https://github.com/ChanseyIsTheBest/skate3recomp-nx.git
+	update = none
+[submodule "reference/nfsmw-nx"]
+	path = reference/nfsmw-nx
+	url = https://github.com/StevensND/nfsmw-nx.git
+	update = none
+[submodule "reference/XenosRecomp"]
+	path = reference/XenosRecomp
+	url = https://github.com/hedge-dev/XenosRecomp.git
+	update = none
+[submodule "reference/deko3d"]
+	path = reference/deko3d
+	url = https://github.com/devkitPro/deko3d.git
+	update = none
+[submodule "reference/libnx"]
+	path = reference/libnx
+	url = https://github.com/switchbrew/libnx.git
+	update = none

@@ -1,0 +1,47 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "pc-debug",
+      "displayName": "PC (banco de pruebas) - Debug",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
+      "name": "pc-release",
+      "displayName": "PC (banco de pruebas) - Release",
+      "inherits": "pc-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "switch-release",
+      "displayName": "Nintendo Switch (devkitA64 + libnx) - Release",
+      "inherits": "base",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "switch-debug",
+      "displayName": "Nintendo Switch (devkitA64 + libnx) - Debug",
+      "inherits": "switch-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "pc-debug", "configurePreset": "pc-debug" },
+    { "name": "pc-release", "configurePreset": "pc-release" },
+    { "name": "switch-release", "configurePreset": "switch-release" },
+    { "name": "switch-debug", "configurePreset": "switch-debug" }
+  ]
+}
