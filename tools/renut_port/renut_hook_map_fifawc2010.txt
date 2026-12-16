@@ -1,0 +1,114 @@
+# JabulaniNX (2026-12-16): Renut's hooks (renut_nx_ultimate_base, at Beautiful Katamari's XDK 2.0.5632 addresses) placed by
+# hand in FIFA World Cup 2010's game DLL (fifadllzf, XDK 2.0.9328). Same format as the base's
+# tools/renut_hook_map_katamari.txt: the base's hook address, ours (or - to leave it unhooked), the evidence.
+# Sizes are instruction counts, "ref" the base's signature tables (xdk_2.0.5632/6274/6534). Every line was checked in
+# the recompiled DLL (generated/fifadll, the disassembly comments), not taken from the link-order alignment alone.
+#
+# Device creation and presentation
+sub_824D0598  82724730  Direct3D_CreateDevice: allocates the 24320-byte (0x5F00) device, 128 alignment; calls the device init sub_82736658 last
+sub_824ED278  82736AE0  D3D_XenonGpu_Initialize: the device init's call after the ring setup; 116 (ref 116)
+sub_824E1408  82736150  D3D_InitializePresentationParameters: VdQueryVideoMode, CreateTexture, CreateSurface x2, SetRenderTarget, SetDepthStencilSurface, then SetGammaRamp and SetPWLGamma; 147 (ref 143)
+sub_824E11A0  82735EE8  D3D_InitializeApiState: reads the presentation interval +13804 and +24192; 154 (ref 154)
+sub_824DE3C0  8271FC20  D3D_ResetAllState: the device init's last call; KickOff, SetSurfaceClip, SetScreenExtentQueryMode; 61 (ref 61)
+sub_824E1B50  82736940  D3D_CDevice_Uninitialize: UnsetAll, BlockUntilIdle, VdSetGraphicsInterruptCallback(0), VdShutdownEngines; device Release calls it at the last reference; 104
+sub_824E6410  82724B68  D3DDevice_GetDeviceCaps: memcpy(out, 0x82326AF8, 304)
+sub_824DE218  8271FA30  D3DDevice_SetGammaRamp: (device, flags, ramp in r5): converts the ramp (sub_82734DA8), compares and copies 1536 bytes at +15212, sets bit 2 of +16916; the _flags_ hook form
+sub_824DE2F8  8271FB00  D3DDevice_SetPWLGamma: the same with sub_82734E40; InitializePresentationParameters calls it right after SetGammaRamp, as in the base
+sub_824E89E8  8272EF68  D3D_SynchronizeToPresentationInterval: SetPredication(0), WAIT_REG_MEM packets, presentation interval +13804 (0/1/2/4 -> 1/2/3); the game's present (sub_826F8B58) calls it through sub_8272F390 (r4 = 0)
+sub_824E8E90  8272F398  D3DDevice_Swap: the only caller of VdSwap (with VdGetSystemCommandBuffer, VdPersistDisplay); swap count +16768
+sub_824E9428  -         D3DDevice_Present: not linked; the game's own present sub_826F8B58 calls Sync, Clear, Resolve, SetShaderGPRAllocation(0), Swap
+# Ring, fences, ownership
+sub_824E05E8  82733910  D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; 270 (ref 273)
+sub_824E0110  82733410  D3D_CDevice_KickOffSegment: KickOff's callee; InKickOff +13408; 97 (ref 97)
+sub_824E0298  82733598  D3D_CDevice_KickOff: 64 (ref 63), called from every ring writer
+sub_824E04B0  827337C8  D3D_CDevice_BeginRingBig: room for r4 dwords (Ring +48 + 4*n against RingLimit +52), KickOff, then the slow path sub_82732AB8; 30 (ref 26)
+sub_8255A200  -         D3D_CDevice_BeginRingManual: no 'lwz r3,48(r3); blr' that the D3D code calls (sub_826F9108 is an engine getter)
+sub_824DF3F0  82732478  D3D_RingBufferDeviceAllocate: (device, flags, size pointer r5, alignment r6), ring allocator fields +15112..+15144; 140 (ref 129)
+sub_824DFC48  82732790  D3D_CDevice_BlockOnFence: (device, fence, type, no-kick r7); FenceCompletion +10896, FenceTag +10908, InKickOff +13408; CBlocker ctor/Check/dtor
+sub_824D0290  82724130  D3D_CBlocker_Check: BlockOnFence's wait loop; 54 (ref 53)
+sub_824E03D0  827336D0  D3DDevice_IsFencePending: the global device, KickOff if the fence is the current one, completion +10896; 36 (ref 30)
+sub_824E0518  82733840  D3DDevice_BlockUntilIdle: WAIT_UNTIL (0x5C8) packet, then BlockOnFence; 30 (ref 29)
+sub_824E0590  827338B8  D3DDevice_InsertCallback: KickOff, then sub_827331D0; 21 (ref 21)
+sub_824D01C8  82724118  D3DDevice_AddRef: ++ReferenceCount +0x3C
+sub_824D0368  82724258  D3DDevice_Release: --ReferenceCount, at 1 Uninitialize and free the device (at -4)
+sub_824D0430  827242B0  D3DDevice_AcquireThreadOwnership: CreationThreadId +10888 = GetCurrentThreadId
+sub_824D0470  827242F0  D3DDevice_ReleaseThreadOwnership: eieio; +10888 = 0
+sub_824D0488  82724300  D3DDevice_UnsetAll: SetRenderTarget, SetDepthStencilSurface, SetVertexShader, SetPixelShader, SetVertexDeclaration, SetIndices, SetStreamSource, SetTexture; 68 (ref 68)
+# Draw, clear, resolve
+sub_824D92B8  82733D58  D3DDevice_BeginVertices: flushes the dirty constants (sub_82738E20 VS +0x780 / PS +0x1780), stride byte +12704
+sub_824D9D08  82734238  D3DDevice_DrawVertices: same prologue; 251 (ref 250)
+sub_824DA0F0  82734628  D3DDevice_DrawIndexedVertices: the third caller of the flush; the engine's draw wrappers sub_82703830 / sub_827039B0 call it
+sub_824DA9C0  -         D3DDevice_DrawIndexedTessellatedVertices: not linked (only the three above call the constant flush)
+sub_824D9758  827341F0  D3DDevice_DrawVerticesUP: BeginVertices, memcpy, ring pointer +13652
+sub_824F3248  8272E9A0  D3DDevice_ClearF: Clear's callee per rect; 74 (ref 73)
+sub_824F3370  8272EAC8  D3DDevice_Clear: D3DCOLOR to float (vupkd3d128), ClearF per rect; 47 (ref 47)
+sub_824F12B8  827310C8  D3DDevice_Resolve: 961 (ref 949); the game's present calls it with flags 768
+# Resources
+sub_824DAF98  827206E0  D3DResource_GetType: lead, 35
+sub_824DB028  82721588  D3DResource_Destroy: Release's callee at zero references; 135 (ref 121)
+sub_824DB210  827217A8  D3D_LockResource: VertexBuffer_Lock and IndexBuffer_Lock end in it; 210 (ref 141, grown in 9328)
+sub_824DB448  82720770  D3D_UnlockResource: VertexBuffer_Unlock / ConstantBuffer_Unlock branch to it; 83 (ref 65-73)
+sub_824DB550  827209D8  D3DResource_AddRef: atomic ++ at +4, surfaces (type 4) add a reference to their parent at +24
+sub_824DB5C8  82721AF0  D3DResource_Release: atomic -- at +4, the parent, then Destroy
+sub_824DB698  82720AB8  D3DDevice_CreateVertexBuffer: 50 (ref 50)
+sub_824DB760  82721B70  D3DVertexBuffer_Lock: LockResource(..., 10, ...); 20 (ref 20)
+sub_824DB7B0  82720B80  D3DVertexBuffer_Unlock: lead, 4
+sub_824DB7C0  82720B90  D3DDevice_CreateIndexBuffer: 43 (ref 43)
+sub_824DB870  82721BC0  D3DIndexBuffer_Lock: LockResource; 18 (ref 18)
+sub_824DB8B8  82720C40  D3DConstantBuffer_Unlock: lead, 3
+sub_824D0650  82721E88  D3D_GetTextureDimensions: aligned 1.00 in the texture block 82721E88-82724B80
+sub_824D06E8  82721FD0  D3DArrayTexture_UnlockRect: lead
+sub_824D0700  82721FE8  D3DSurface_UnlockRect: lead
+sub_824D0788  8270A358  D3D_BlockSizeOfGpuFormat: lead, 38 (linked with XG, not with the texture block)
+sub_824D0820  -         D3D_GetMaxMipLevels: no 33-instruction counterpart (inlined into the XG layout code sub_8270A3F0)
+sub_824D08A8  82722000  D3D_AlignTextureDimensions: aligned 1.00
+sub_824D09C8  82722120  D3D_FindTextureSize: aligned 1.00
+sub_824D0D38  82722490  D3D_GetMipTailLevelOffsetCoords: aligned 1.00
+sub_824D0E90  827225E8  D3D_GetLevelLayout: aligned 0.99
+sub_824D1258  827229B8  D3D_Get2DSurfaceDesc: aligned 1.00
+sub_824D1358  82722AB8  D3D_Get3DSurfaceDesc: aligned 1.00
+sub_824D1458  82722BB8  D3D_GetSubresourceLayout: aligned 0.97; GetSurfaceLevel and the face/level getters call it
+sub_824D1918  827230A0  D3D_LockSurface: aligned 0.94
+sub_824D19E0  82723178  D3D_Lock2DSurface: aligned 0.97; LineTexture_LockRect branches to it
+sub_824D1A70  82723208  D3D_Lock3DSurface: aligned 0.98; Volume_LockBox branches to it
+sub_824D1B18  827232B8  D3D_SetTextureHeader: CreateTexture calls it; 189 (ref 195)
+sub_824D2080  82723820  D3DBaseTexture_GetLevelCount: lead
+sub_824D2090  82723830  D3DTexture_GetSurfaceLevel: aligned 1.00
+sub_824D2148  82723908  D3DLineTexture_LockRect: 'li r5,0; b Lock2DSurface'
+sub_824D2160  82723920  D3DCubeTexture_GetCubeMapSurface: aligned 0.98
+sub_824D2228  827239E0  D3DVolumeTexture_GetVolumeLevel: aligned 1.00
+sub_824D22D8  82723AA0  D3DDevice_CreateTexture: InitializePresentationParameters' first call; 72 (ref 72)
+sub_824D23F8  82723BC0  D3DDevice_CreateSurface: InitializePresentationParameters calls it twice; 78 (ref 74)
+sub_824D2520  82723CF8  D3DSurface_GetDesc: aligned 1.00
+sub_824D25B8  82723DB8  D3DSurface_LockRect: aligned 1.00
+sub_824D25D8  82723DD8  D3DVolume_GetDesc: aligned 1.00
+sub_824D2620  82723E20  D3DVolume_LockBox: lead, 'b Lock3DSurface'
+# Shaders
+sub_824D6010  8272A250  D3DDevice_CreatePixelShader: (pFunction) -> shader; header type 7 (sub_82728720); the effect loader sub_8270E1D8 calls it
+sub_824D6120  8272A438  D3DDevice_CreateVertexShader: (pFunction) -> shader; header type 6, 872-byte vertex part (sub_8272A340)
+sub_824D4C50  82728CC0  D3DDevice_CreateVertexDeclaration: allocates, parses the elements (sub_82728BD0); 32 (ref 33)
+sub_824D4838  -         XGRegisterVertexShader: not linked (the 18-instruction function between SetPixelShader and SetVertexShader is not it)
+sub_824D4630  82728758  D3DDevice_SetPixelShader: +12868, dirty bits +16; 111 (ref 111)
+sub_824D4930  82728960  D3DDevice_SetVertexShader: +12872; 115 (ref 115)
+# State
+sub_824D2640  82723E40  D3DDevice_SetTexture: fetch constant +0x480 + 24*i, texture +0x31B0 + 4*i
+sub_824A3D40  -         D3DDevice_SetTexture_Inline: no inline copy found (no thunk to SetTexture)
+sub_824DDFE0  8271F6F0  D3DDevice_SetStreamSource: +0x315C [16], strides +0x31A0
+sub_824DE188  8271F898  D3DDevice_SetIndices: +0x3144
+sub_824D4B48  82728B78  D3DDevice_SetVertexDeclaration: 'stw r4,11992(r3)'; 5 (ref 5)
+sub_824DE4B8  8271FD18  D3D_SetViewport: calls SetScissorRect; 150 (ref 153)
+sub_824DE730  8271FF80  D3DDevice_SetViewport: calls D3D_SetViewport; 32 (ref 31)
+sub_824DDEE0  8271F580  D3DDevice_SetScissorRect: window packet, +0x3234
+sub_824DB8C8  8271CFC8  D3D_SetSurfaceClip: ResetAllState and the render target code call it; 188 (ref 184)
+sub_824DE868  827200B0  D3DDevice_SetRenderTarget: +0x3148 [4], SetSurfaceInfo; InitializePresentationParameters calls it after CreateSurface
+sub_824DEBD0  82720400  D3DDevice_SetDepthStencilSurface: +0x3158, SetSurfaceInfo; called after the depth surface
+sub_824DE7D0  82720020  D3D_SetSurfaceInfo: the shared callee of the two above; 36 (ref 38)
+sub_824EFA58  8272FF60  D3DDevice_SetPredication: 'stw r4,12884' (Predication); 92 (ref 91)
+sub_824D4CD8  82728D40  D3DDevice_SetShaderGPRAllocation: KickOff, CleanupGprAllocationSetup; the game's present calls it with (0, 0, 0); 58 (ref 58)
+sub_824D3FE0  82728238  D3D_CleanupGprAllocationSetup: 70 (ref 69)
+sub_824E67C8  82724B80  D3DDevice_SetScreenExtentQueryMode: ResetAllState calls it; 28 (ref 28)
+sub_824D4470  82728570  D3DDevice_SetVertexShaderConstantB: bool constants at +4*(2528 + i/32); 23 (ref 23)
+sub_824D44D0  827285D0  D3DDevice_SetPixelShaderConstantB: the next 23-instruction function, as in the base
+# Optional, unhooked in the base (found on the way)
+# D3D_CDevice_AllocateInlineData 827326A8 (58, ref 58), D3DDevice_GetStreamSource 8271F810, D3DDevice_EndTiling? 827300D0,
+# D3DDevice_BeginTiling? 82730440, SetVertexShaderConstantI 82724510, SetPixelShaderConstantI 82724568 (aligned).
