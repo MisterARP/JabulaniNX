@@ -12,7 +12,7 @@ A native port of **2010 FIFA World Cup South Africa** (Xbox 360) to **Nintendo S
 | Milestone | Status |
 | --- | --- |
 | 0. Repository base (layout, PC/Switch CMake, submodules) | ✅ |
-| 1. Clean code generation | ⏳ in progress |
+| 1. Clean code generation | ⏳ in progress (manifest in `config/codegen/`) |
 | 2–9 | pending |
 
 ## Game facts
@@ -49,7 +49,7 @@ Each milestone ends with a concrete test and **one commit per milestone**, so an
 | `config/codegen/` | Code generation manifest templates (`*.toml.in`), one per module |
 | `cmake/` | CMake modules (NRO packaging) |
 | `tools/` | Project scripts: extraction, video conversion, test bench |
-| `docs/` | Roadmap, build guide, technical notes |
+| `docs/` | Roadmap, build guide, game analysis ([docs/analysis.md](docs/analysis.md)) |
 | `game/` | Your copy of the game (ignored by git) |
 | `generated/` | Code generation output (ignored by git) |
 | `third_party/` | Dependencies that are built (submodules) |

@@ -1,12 +1,18 @@
 # config/codegen/
 
-Code generation manifests (ReXGlue, in the reNut base's format), one per module:
+ReXGlue code generation configuration (reNut base format, SDK 0.10.0):
 
-| File | Module | Notes |
-| --- | --- | --- |
-| `default.toml.in` | `default.xex` | Launcher. Small; loads the DLL with `XexLoadImage`. |
-| `fifadllzf.toml.in` | `fifadllzf.xex` | The whole game. Declared as `[[modules]]` with its `guest_path`, like `EAWebkit.xex` in skate3recomp-nx. |
+| File | Purpose |
+| --- | --- |
+| `jabulani_manifest.toml` | The manifest: `default.xex` as the entry point and `fifadllzf.xex` as a `[[modules]]` entry with its `guest_path`, like `EAWebkit.xex` in skate3recomp-nx. |
+| `overrides/launcher_overrides.toml` | Function bounds, jump tables and indirect calls for the launcher (`default.xex`). |
+| `overrides/fifadll_overrides.toml` | The same for the game DLL (`fifadllzf.xex`), ~10x larger. |
 
-Only the `*.toml.in` templates are versioned (addresses, gaps, jump tables and options). Resolved `.toml` files and everything the code generator writes go to `generated/`, which is in `.gitignore`.
+| Module | PE name | Base | Image size |
+| --- | --- | --- | --- |
+| `default.xex` | `fifalauncherzf.exe` | `0x82000000` | `0x1F0000` |
+| `fifadllzf.xex` | `fifadllzf.dll` | `0x82300000` | `0x1850000` |
 
-> Milestone 1 (clean code generation) is being done separately; its manifests land here when they are ready.
+Paths in the manifest are relative to this folder: the game is read from `game/` and the output goes to `generated/launcher` and `generated/fifadll`. Both folders are in `.gitignore`; never commit generated code.
+
+Check your extracted copy first with `python -I tools/xex_check.py game`.

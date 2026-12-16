@@ -17,6 +17,9 @@
 # --- Game assets (EA / X360 containers and formats) ---
 *.big
 *.BIG
+*.bh
+*.xur
+*.cbac
 *.viv
 *.sb
 *.sbr
@@ -41,12 +44,12 @@
 # Folder where each user puts THEIR copy of the game (only the README is versioned)
 /game/*
 !/game/README.md
+/assets/
+/app/assets/
 
 # --- Code generation output (code recompiled from the game) ---
 /generated/
 **/generated/
-/config/codegen/*.toml
-!/config/codegen/*.toml.in
 *_recomp.*.cpp
 ppc_recomp*.cpp
 ppc_func_mapping.cpp
@@ -56,6 +59,10 @@ ppc_func_mapping.cpp
 /shaders_out/
 *.dksh
 *.uam
+*.ucode
+*.spv
+*.mesp
+*.mesp.idx
 /videos_out/
 
 # --- Builds ---
@@ -71,6 +78,8 @@ CMakeUserPresets.json
 *.map
 *.pfs0
 *.lst
+*.zip
+*.7z
 
 # --- PGO / profiles with local run data ---
 *.profraw
@@ -79,6 +88,7 @@ CMakeUserPresets.json
 
 # --- Console test results (devkitnx) ---
 /runs/
+/logs/
 
 # --- Tools / OS ---
 .vs/

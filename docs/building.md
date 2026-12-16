@@ -47,4 +47,4 @@ docker run --rm -v "$PWD:/src" -w /src devkitpro/devkita64 \
 
 ## Code generation
 
-Recompiled code goes to `generated/` (ignored). The flow is the base's (`third_party/renut_nx_ultimate_base/docs/building.md`) with the manifests in `config/codegen/`. It is wired into CMake in milestone 2 with `-DJNX_USE_RENUT_BASE=ON`.
+Recompiled code goes to `generated/` (ignored). The flow is the base's (`third_party/renut_nx_ultimate_base/docs/building.md`) with the manifest in `config/codegen/jabulani_manifest.toml`. It is wired into CMake in milestone 2 with `-DJNX_USE_RENUT_BASE=ON`.

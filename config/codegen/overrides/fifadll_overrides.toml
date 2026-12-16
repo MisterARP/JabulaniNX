@@ -1,0 +1,7 @@
+# Game (fifadllzf.xex / fifadllzf.dll): function bounds, jump tables and indirect calls
+# that the analysis does not find on its own. Each entry carries its evidence in a comment.
+# Empty until the first code generation run.
+
+indirect_calls = []
+
+[functions]
