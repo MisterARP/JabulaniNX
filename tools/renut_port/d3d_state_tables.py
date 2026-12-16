@@ -17,14 +17,27 @@ base = int(sys.argv[sys.argv.index('--base') + 1], 16) if '--base' in sys.argv e
 src = open(cpp).read().splitlines()
 
 
+def split_top(code):
+    """Splits on the commas outside template brackets (RsDepthControlField<11, 0x800 | 0x20000> is one entry)."""
+    out, depth, cur = [], 0, ''
+    for ch in code:
+        depth += (ch == '<') - (ch == '>')
+        if ch == ',' and depth == 0:
+            out.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    return out + [cur]
+
+
 def parse(start):
     names = []
     for l in src[start:start + 200]:
         if l.strip().startswith('};'):
             break
         code, _, com = l.partition('//')
-        toks = [t.strip() for t in code.split(',') if t.strip() and '{' not in t]
-        if len(toks) == 1 and toks[0] == 'RsDepthControlField' and com.strip():
+        toks = [t.strip() for t in split_top(code) if t.strip() and '{' not in t]
+        if len(toks) == 1 and toks[0].startswith('RsDepthControlField') and com.strip():
             toks = ['Rs' + com.split()[-1]]
         names += toks
     return names
@@ -36,7 +49,7 @@ d = open(image, 'rb').read()
 word3 = lambda i: struct.unpack('>III', d[table + 12 * i - base:table + 12 * i - base + 12])
 for k in range(10, 101):
     g, s, df = word3(k)
-    n = re.sub(r'<(\d+)>', r'\1', rs[k])[2:] if k < 94 else f'9328_{k}'
+    n = re.sub(r'<(\d+)>', r'\1', rs[k])[2:] if k < len(rs) and rs[k] != 'RsNone' else f'9328_{k}'
     print(f'{k:3} SetRenderState_{n:30} {s:08X}  GetRenderState_{n:30} {g:08X}  default {df:08X}')
 for k in range(20):
     df, g, s = word3(101 + k)
