@@ -93,4 +93,4 @@ With devkitnx: the `.nro` is sent over Wi-Fi, a recorded match is replayed and e
 
 ## License
 
-Not chosen yet. Each submodule keeps its own license.
+[GPL-3.0](LICENSE), the same license as the reNut base the port is built on. Each submodule keeps its own license. The license covers this repository's code only, never the game or anything derived from it.
