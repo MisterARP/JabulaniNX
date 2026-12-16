@@ -12,6 +12,10 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned
 #include <rex/logging.h>
 #include <rex/rex_app.h>
 
+#if JNX_RENUT_RENDERER
+#include "jnx_renut_loader.h"
+#endif
+
 class JabulaniApp : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -27,10 +31,19 @@ class JabulaniApp : public rex::ReXApp {
     // asks for 1 ms. The runtime never asks, so every Sleep(1) of the game's loaders cost ~16 ms.
     timeBeginPeriod(1);
 #endif
-#if !defined(__SWITCH__)
-    // The stock Xenos GPU plugin until the reNut renderer is wired in; --gpu_plugin still overrides it.
-    if (config.gpu_plugin.empty()) config.gpu_plugin = "xenos";
+#if JNX_RENUT_RENDERER
+    // Renut's renderer (in the game DLL): no SDK graphics system and no GPU plugin. banjo_renderer = "emulated" keeps
+    // the SDK's emulated GPU as a reference.
+    if (const JnxRenutApi *renut = JnxRenutActive()) {
+      renut->configure_runtime(config);
+    } else
 #endif
+    {
+#if !defined(__SWITCH__)
+      // The SDK's Xenos GPU plugin; --gpu_plugin still overrides it.
+      if (config.gpu_plugin.empty()) config.gpu_plugin = "xenos";
+#endif
+    }
     // The save system passes the profile's XUID as a 64-bit argument (sub_8319C5D0: ld r3,80(r1), then the call to
     // XamContentAggregateCreateEnumerator at 0x8319C670). With the base's default (the low word only) it lists
     // 00000000BABEBABE instead of B13EBABEBABEBABE, never sees the WCSettings save it just wrote, and stops on
@@ -42,6 +55,35 @@ class JabulaniApp : public rex::ReXApp {
     rex::cvar::SetFlagByName("mnk_mode", "true");
 #endif
   }
+
+#if JNX_RENUT_RENDERER
+  // Renut's renderer draws the SDK's ImGui through its own plume drawer, and resizes its swapchain itself.
+  std::unique_ptr<rex::ui::ImmediateDrawer> OnCreateImmediateDrawer() override {
+    if (const JnxRenutApi *renut = JnxRenutActive())
+      return std::unique_ptr<rex::ui::ImmediateDrawer>(renut->create_overlay_drawer());
+    return rex::ReXApp::OnCreateImmediateDrawer();
+  }
+  void OnWindowPixelSizeChanged(uint32_t pixel_width, uint32_t pixel_height) override {
+    rex::ReXApp::OnWindowPixelSizeChanged(pixel_width, pixel_height);
+    if (const JnxRenutApi *renut = JnxRenutActive()) renut->on_window_resized();
+  }
+  // The window exists here: the renderer comes up before the game starts.
+  std::optional<rex::PathConfig> OnFinalizePaths(const rex::PathConfig& defaults,
+                                                 std::function<void(rex::PathConfig)> resume) override {
+    if (const JnxRenutApi *renut = JnxRenutActive())
+      renut->start_renderer(
+          app_context(), [](void* self) { return static_cast<JabulaniApp*>(self)->imgui_drawer(); }, this);
+    return rex::ReXApp::OnFinalizePaths(defaults, std::move(resume));
+  }
+  // The record heap and the renderer's physical blocks, before the game's own memory setup takes the free guest
+  // physical memory.
+  void OnPreLaunchModule() override {
+    if (const JnxRenutApi *renut = JnxRenutActive()) renut->prepare_before_game();
+  }
+  void OnShutdown() override {
+    if (const JnxRenutApi *renut = JnxRenutActive()) renut->shutdown_renderer();
+  }
+#endif
 
   // Defaults for options of the GPU plugin. It loads after OnPreSetup and registers its options late; values from the
   // built-in config wait for that registration, and a user config or the command line still overrides them.

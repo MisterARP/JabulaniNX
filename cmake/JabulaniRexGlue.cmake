@@ -88,3 +88,9 @@ rexglue_configure_module_target(jabulani_fifadllzf HOST jabulaninx)
 if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_link_module)
     rexglue_switch_link_module(jabulani_fifadllzf HOST jabulaninx)
 endif()
+
+# Renut's native renderer in the game DLL (cmake/JabulaniRenut.cmake); off, the SDK's Xenos emulation draws.
+option(JNX_RENUT_RENDERER "Link Renut's native renderer (ported to this game) into the game DLL" OFF)
+if(JNX_RENUT_RENDERER)
+    include("${CMAKE_SOURCE_DIR}/cmake/JabulaniRenut.cmake")
+endif()

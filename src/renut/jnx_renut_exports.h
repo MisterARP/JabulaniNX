@@ -1,0 +1,39 @@
+// JabulaniNX: the entry points of Renut's renderer for the host application (src/app/jabulani_app.h).
+//
+// The renderer lives in the game DLL (cmake/JabulaniRenut.cmake): its hooks replace that module's Direct3D. The
+// application glue the reNut base keeps in its executable (renut_app.h: OnPreSetup, the overlay drawer, the window's
+// resize, the renderer's start and stop) reaches it through this table, which the DLL exports as one C function.
+// On the PC the executable loads the DLL early to call it; the launcher's XexLoadImage later gets the same module.
+#pragma once
+
+#include <cstdint>
+
+namespace rex {
+struct RuntimeConfig;
+namespace ui {
+class ImGuiDrawer;
+class ImmediateDrawer;
+class WindowedAppContext;
+struct RawImage;
+}  // namespace ui
+}  // namespace rex
+
+#define JNX_RENUT_API_VERSION 1u
+
+struct JnxRenutApi {
+  uint32_t version;  // JNX_RENUT_API_VERSION
+  // banjo_renderer is not "emulated": Renut draws, and the SDK's GPU plugin is not loaded.
+  bool (*active)();
+  void (*configure_runtime)(rex::RuntimeConfig &config);
+  // Owned by the caller (delete it).
+  rex::ui::ImmediateDrawer *(*create_overlay_drawer)();
+  void (*on_window_resized)();
+  bool (*start_renderer)(rex::ui::WindowedAppContext &app_context, rex::ui::ImGuiDrawer *(*imgui_drawer)(void *),
+                         void *user);
+  void (*prepare_before_game)();
+  bool (*capture_frame)(rex::ui::RawImage &out, int timeout_ms);
+  void (*shutdown_renderer)();
+};
+
+#define JNX_RENUT_API_SYMBOL "JnxRenutGetApi"
+using JnxRenutGetApiFn = const JnxRenutApi *(*)();
