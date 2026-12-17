@@ -5,6 +5,10 @@
 
 #include <rex/cvar.h>
 
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <switch/runtime/nxlink.h>
+
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -32,3 +36,13 @@ namespace ssasr_alloc_census {
 std::atomic<bool> g_on{false};
 std::string Report(double) { return {}; }
 }  // namespace ssasr_alloc_census
+
+// Launched by nxlink (hbmenu's netloader, Y): the PC that sent the NRO, where `nxlink -s` listens for the program's
+// output (port 28771), as "a.b.c.d:28771"; empty otherwise. src/app/jabulani_app.h sends the log there
+// (log_network) unless the config names another listener.
+std::string JnxNxlinkLogTarget() {
+  if (__nxlink_host.s_addr == 0) return {};
+  char ip[INET_ADDRSTRLEN] = {};
+  if (!inet_ntop(AF_INET, &__nxlink_host, ip, sizeof(ip))) return {};
+  return std::string(ip) + ":" + std::to_string(NXLINK_CLIENT_PORT);
+}

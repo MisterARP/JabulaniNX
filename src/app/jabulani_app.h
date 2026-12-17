@@ -17,6 +17,10 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned
 #include "jnx_renut_loader.h"
 #endif
 
+#if defined(__SWITCH__)
+std::string JnxNxlinkLogTarget();  // jnx_switch_app_symbols.cpp
+#endif
+
 class JabulaniApp : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -94,7 +98,21 @@ class JabulaniApp : public rex::ReXApp {
       std::error_code ec;
       const auto extracted = folder / "game_root";
       if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) paths.game_data_root = extracted;
+#if defined(__SWITCH__)
+      // An NRO sent by nxlink without -p lands in sdmc:/switch/: the game stays in its own folder.
+      const std::filesystem::path installed = "/switch/jabulaninx/game_root";
+      if (paths.game_data_root.empty() && std::filesystem::is_directory(installed, ec))
+        paths.game_data_root = installed;
+#endif
     }
+#if defined(__SWITCH__)
+    // Launched by nxlink: the log also goes to the PC that sent the NRO (`nxlink -s`, tools/switch_send.ps1), unless
+    // the command line or the config names another listener. The file log on the SD stays.
+    if (rex::cvar::GetFlagByName("log_network").empty()) {
+      const std::string target = JnxNxlinkLogTarget();
+      if (!target.empty()) rex::cvar::SetFlagByName("log_network", target);
+    }
+#endif
   }
 
   // Defaults for options of the GPU plugin. It loads after OnPreSetup and registers its options late; values from the
