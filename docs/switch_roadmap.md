@@ -12,14 +12,16 @@ reports on the SD card, not to the stream: `sdmc:/switch/jabulaninx/logs/rex/ban
 
 Build 6e200d7, with the prebuilt DKSH cache (2,393 variants) and handheld dynamic resolution (540-720 lines,
 31 ms GPU target). About 16 minutes: menus, a match with its intro, half time, and the start of the second half.
-The phases are inferred from draws per frame and timing; nothing in the log names them.
+The phases are inferred from draws per frame, timing and the asset loads the log shows (only failed opens are logged); nothing in the log names them. The owner spent part of the session in the training ground: by the loads, 00:09-00:15 (log clock), before the first host-city stadium assets at 00:15:12. To be confirmed by the owner.
 
 | Phase (inferred) | fps (10 s windows) | p50 / p99 frame | Draws / frame | Render thread | GPU |
 | --- | --- | --- | --- | --- | --- |
 | Boot, menus | 60 | 16.6 / 18-21 ms | 4-180 | 1-6 ms | 2-10 ms |
 | Match intro (heavy scenes) | 10-13 | 75-107 / 140-300 ms | 1,000-1,900 | 28-34 ms | 37-57 ms |
 | Line-ups / short scenes | 16-28 | 40-63 / 90-170 ms | ~1,000 | 22-27 ms | 26-30 ms |
-| Gameplay | 30-37 (up to 45-50 at times) | 24-30 / 55-80 ms | 220-400 | 8-12 ms | 14-17 ms |
+| Training ground (00:09-00:15, inferred: no host-city assets loaded) | 32.8 avg (30-37) | 24-30 / 55-80 ms | ~300 | 9.9 ms | 16.1 ms |
+| Match, first stadium (00:15-00:17, host-city banners/flags loaded at 00:15:12) | 42.7 avg (35-52) | 18-25 / 37-60 ms | ~200 | 9.6 ms | 15.9 ms |
+| Match, second stadium (00:21-00:22, after the 00:19:50 loads; likely the night one) | 33.9 avg (27-40) | 25-31 / 67-104 ms | ~345 | 10.2 ms | 18.4 ms |
 | Half time / replays | 41.5 steady, some 60 | 23.6 / 32 ms | ~370 | 9.4 ms | 13 ms |
 
 Compared with run 1 (the first console run): gameplay went from 10-15 fps to 30-37 fps. Over the whole session the
