@@ -67,6 +67,16 @@ inferred from the log's timing, draws per frame and asset loads. The owner confi
 - **Accept:** the build log's time for a test rebuild after touching one renderer file. Not sent to the console
   unless the owner wants.
 
+- **Done (2026-12-17):**
+  - ccache 4.14.4 (winget `Ccache.Ccache`; cache in `out/ccache`, 40 GB max; sloppiness `pch_defines,time_macros,include_file_mtime,include_file_ctime`) as the C/C++ compiler launcher.
+  - 12 jobs by default in `tools/build_switch.bat` (outside the repo).
+  - Measured:
+    - full rebuild 19 min (was ~45 at 8 jobs; this one also filled the cache);
+    - one renderer file plus one generated file touched: 25 s;
+    - a renderer file edited: 22 s.
+  - `draw.cpp`, the largest renderer file, compiles in ~4 min alone.
+  - The game is unchanged: the same source as 6e200d7.
+
 ### NRO 1: core layout
 
 - **Change:**
