@@ -50,6 +50,17 @@ function(jnx_recomp_target target module)
     rexglue_apply_target_settings(${target})
 endfunction()
 
+# The function registration (one function with a call per guest function: ~90,000 in the DLL) at -O0 on the Switch:
+# GCC's -O2 ran 30+ minutes on it (the base's BANJO_REGISTER_O0, port 158). It runs once at start.
+if(REXGLUE_PLATFORM_SWITCH)
+    foreach(_jnx_module launcher fifadll)
+        set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
+                     APPEND PROPERTY COMPILE_OPTIONS -O0)
+        set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
+                     PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+    endforeach()
+endif()
+
 # Host executable: the app, the SDK's main and the recompiled launcher.
 jnx_generated_sources(launcher JNX_LAUNCHER_SOURCES)
 add_library(jabulaninx_launcher OBJECT ${JNX_LAUNCHER_SOURCES})

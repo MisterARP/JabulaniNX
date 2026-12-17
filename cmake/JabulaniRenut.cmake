@@ -144,3 +144,15 @@ endif()
 target_sources(jabulaninx PRIVATE "${CMAKE_SOURCE_DIR}/src/app/jnx_renut_loader.cpp")
 target_include_directories(jabulaninx PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(jabulaninx PRIVATE JNX_RENUT_RENDERER=1)
+
+# The Switch: the game module is linked into the NRO as one relocatable object of its own objects only
+# (rexglue_switch_link_module), so the renderer's libraries are linked into the executable, with the base app's
+# Switch profilers and the base app symbols the SDK and the renderer reference (src/app/jnx_switch_app_symbols.cpp).
+if(REXGLUE_PLATFORM_SWITCH)
+    target_sources(jabulaninx PRIVATE
+        "${CMAKE_SOURCE_DIR}/src/app/jnx_switch_app_symbols.cpp"
+        "${RENUT_APP_SRC_DIR}/profiler/cpu_profiler_switch.cpp"
+        "${RENUT_APP_SRC_DIR}/profiler/stall_watch_switch.cpp")
+    target_include_directories(jabulaninx PRIVATE "${RENUT_APP_SRC_DIR}" "${JNX_REXSDK_DIR}/src/core")
+    target_link_libraries(jabulaninx PRIVATE plume renut_zstd renut_smolv renut_xxhash rex::o1heap)
+endif()
