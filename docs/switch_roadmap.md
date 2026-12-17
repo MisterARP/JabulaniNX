@@ -144,3 +144,49 @@ inferred from the log's timing, draws per frame and asset loads. The owner confi
   - the profiler off by default;
   - a PGO + LTO release build (the base's `BANJO_SWITCH_LTO`, `BANJO_PGO`);
   - a docked run (dynamic resolution 972-1080 is already on).
+
+## Profiler, run 2 (banjo_profiler.log, 2026-12-17)
+
+Named with `tools/switch-cpu-profile.py --elf out/switch/jabulaninx`.
+
+- **Match:** 13 reports, 390 s (00:09-00:15 and 00:21-00:22).
+- **Training 1 vs 1:** 4 reports, 120 s.
+- **Unit:** "ms/s" is the thread's own CPU time per second of play.
+
+**The CPU is oversubscribed in a match.** Thread demand adds up to ~3.6 cores' worth on the 3 cores the game gets
+(Main 68 %, the guest RenderThread 72 %, the RwAudioCore mixer 73 %, the four Job Manager workers 76 % together, the
+Renut render thread 27 %, FEThread 18 %). Anything taken off one thread frees time for the others.
+
+The profile is flat: no single function is more than ~4 % of the main thread. Most of the samples outside the game's
+own code are waits.
+
+### Candidates for NRO 2, in order
+
+| # | Function | Thread | Match ms/s | x vs training | What it is (from its instructions) | Method | Expected |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | sub_82F97B98 | RwAudioCore | 195 | 1.6 | audio DSP, 1,885 instr. (VMX + scalar float, vsel/fabs: effects / per-voice processing) | hand NEON rewrite | -100..130 ms/s |
+| 2 | sub_82F941E8 | RwAudioCore | 98 (163 in training) | 0.6 | scalar float filter loop (fmadds/fnmsubs: IIR / biquad) | hand C++/NEON | -50..70 |
+| 3 | sub_82F95048, sub_82F8E760 | RwAudioCore | 48 + 47 | 1.1 | mix loops (vmaddfp / vmulfp gain-and-accumulate) | hand NEON | -40..60 |
+| 4 | sub_82F8FC98, sub_82F94838 | RwAudioCore | 38 + 37 | 0.5 / 1.6 | sample conversion (vcsxwfp, fcfid: int-float, resampling) | hand NEON | -30..45 |
+| 5 | sub_82A81E50 | Main | 35 | 1.6 | VMX matrix / transform blending, 1,055 instr. (per player) | hot copy, then NEON | -10..20 |
+| 6 | sub_82A82ED0 | guest RenderThread | 82 | 1.4 | VMX matrix palette building (vspltw/vmulfp/stvx) | hot copy, then NEON | -25..40 |
+| 7 | sub_82FF94D8 | Main + Jobs | ~25 | 1.2 | packed animation key unpacking (vupkhsb, vcsxwfp, unaligned lvlx/lvrx) | hand NEON | -10..15 |
+| 8 | sub_8383EA00, sub_8383F548, sub_8383F8A0 | Main + Jobs | ~45 | 1.4 | quaternion / vector maths (vpermwi, vmaddfp) | hot copy | -10..15 |
+| 9 | sub_82763750, sub_82F20FD0, sub_82E7FCB0 | Main + Jobs | ~40 | 1.3 | vector leaf maths, matrix transform | hot copy | -10..15 |
+| 10 | sub_8271A290, sub_82A78728, sub_82E9B4F0 | RenderThread / Main | ~75 | 1.3 | integer traversal / sorting; sub_82E9B4F0 is a lock (mtmsrd) | hot copy | -10..20 |
+
+- **Rows 1-4 (the EA audio mixer, ~460 ms/s in all):**
+  - The largest saving and the audio dropouts' likely cause: the mixer needs ~73 % of a core and loses it to the
+    game threads.
+  - Rewritten in NEON at 2-3x, it gives back ~0.25-0.3 of a core.
+- **Rows 5-10 (game and animation code):**
+  - These grow with the player count (x1.3-1.7 from training to a match).
+  - Hot copies of the top ~30 functions: 10-15 % of the main and render threads, about 3-4 ms a frame.
+- **What a native rewrite has to match:**
+  - Each one is checked against the recompiled function on the PC (same input, same output) before it reaches the
+    console.
+  - Audio is compared sample by sample.
+- **Other finds:**
+  - About 10 % of the main thread's samples are guest spin-yields: `rex::thread::MaybeYield` from sub_82658B88 /
+    sub_8265B2F8.
+  - That is for NRO 1 (core layout and waits).
