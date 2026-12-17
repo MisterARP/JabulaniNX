@@ -83,6 +83,11 @@ DATA = {
 }
 # Hand-checked edits (file under renut_engine/gpu, the exact text, its replacement), applied after the rewrite.
 FIXUPS = [
+    # FIFA asks for D3DPRESENT_INTERVAL_ONE: 60 frames a second on the 360. Paced as "Off" it ran at the display's
+    # refresh (144 on the owner's PC) and its simulation with it: the match clock ran more than twice as fast.
+    ('../../katamari_keys.cpp',
+     'const int fps = interval == 2 ? 30 :',
+     'const int fps = interval == 1 ? 60 : interval == 2 ? 30 :'),
     # The device's private words the render thread never reads end at the 64-byte boundary before the vertex
     # declaration: Katamari's 11776 (declaration at 11812) is 11968 here (declaration at 11992 = 0x2ED8). The count
     # of compared chunks follows from the layout (the snapshot's size differs too), so it is not pinned.
