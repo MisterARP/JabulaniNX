@@ -88,6 +88,19 @@ FIXUPS = [
     ('../../katamari_keys.cpp',
      'const int fps = interval == 2 ? 30 :',
      'const int fps = interval == 1 ? 60 : interval == 2 ? 30 :'),
+    # The Switch: libnx's default window, replaced here (its three functions), is in the game module, whose hidden
+    # symbols rexglue_switch_link_module makes local: libnx's own default_window.o was linked as well, and the
+    # renderer's nwindowGetDefault returned a window never created (dkSwapchainCreate failed at the first boot).
+    # Default visibility keeps the three global. nwindowGetDefault is declared hidden first (switch.h), and a
+    # redeclaration's attribute is ignored: it is defined under another C++ name with libnx's symbol name.
+    ('../display_sync.cpp',
+     'NWindow *nwindowGetDefault(void) { return &g_win; }',
+     '__attribute__((visibility("default"))) NWindow *jnx_nwindow_get_default(void) __asm__("nwindowGetDefault");\n'
+     'NWindow *jnx_nwindow_get_default(void) { return &g_win; }'),
+    ('../display_sync.cpp', 'void __nx_win_init(void) {',
+     '__attribute__((visibility("default"))) void __nx_win_init(void) {'),
+    ('../display_sync.cpp', 'void __nx_win_exit(void) {',
+     '__attribute__((visibility("default"))) void __nx_win_exit(void) {'),
     # The device's private words the render thread never reads end at the 64-byte boundary before the vertex
     # declaration: Katamari's 11776 (declaration at 11812) is 11968 here (declaration at 11992 = 0x2ED8). The count
     # of compared chunks follows from the layout (the snapshot's size differs too), so it is not pinned.
