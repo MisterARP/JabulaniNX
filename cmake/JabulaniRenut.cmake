@@ -48,6 +48,41 @@ if(TARGET o1heap AND NOT TARGET rex::o1heap)
     add_library(rex::o1heap ALIAS o1heap)
 endif()
 
+# The Switch: Renut on deko3d (the base's app/cmake/banjo_renut_gpu.cmake, its Switch part, with the base's paths).
+# XenosRecomp cannot run in a cross build: the game shaders come from tools/renut_port/switch_shaders.sh, which
+# writes the base's app/out/renut_switch from this project's PC build.
+if(REXGLUE_PLATFORM_SWITCH)
+    set(PLUME_PLATFORM_SWITCH ON CACHE BOOL "" FORCE)
+    set(PLUME_SWITCH_DEVKITPRO "${DEVKITPRO}" CACHE PATH "" FORCE)
+    set(PLUME_SWITCH_NVK_ROOT "${REXGLUE_SWITCH_NVK_SDK}" CACHE PATH "" FORCE)
+    set(PLUME_SWITCH_NVK_LIBRARY "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a" CACHE FILEPATH "" FORCE)
+    set(PLUME_SWITCH_NVK_LINK ${REXGLUE_SWITCH_NVK} CACHE BOOL "" FORCE)
+    set(PLUME_SWITCH_UAM_DIR "${RENUT_APP_DIR}/thirdparty/uam" CACHE PATH "" FORCE)
+    set(PLUME_DEKO3D ON CACHE BOOL "deko3d back end (Switch)" FORCE)
+    set(BANJO_DEKO3D_HOST_SHADERS ON)
+    set(BANJO_DEKO3D_SPIRV_CROSS "${JNX_RENUT_BASE_DIR}/out/deko3d_tools/spirv-cross-build/spirv-cross.exe" CACHE FILEPATH
+        "SPIRV-Cross for the deko3d host shaders")
+    set(BANJO_DEKO3D_UAM "${JNX_RENUT_BASE_DIR}/out/deko3d_tools/uam-build/uam.exe" CACHE FILEPATH
+        "uam built for the PC, for the deko3d host shaders")
+    foreach(_jnx_tool BANJO_DEKO3D_SPIRV_CROSS BANJO_DEKO3D_UAM)
+        if(NOT EXISTS "${${_jnx_tool}}")
+            message(FATAL_ERROR "No ${${_jnx_tool}}: build the deko3d PC tools (the base's tools/deko3d_build_tools.sh)")
+        endif()
+    endforeach()
+    set(_jnx_renut_shaders "${RENUT_APP_DIR}/out/renut_switch")
+    set(BANJO_DEKO3D_GLSL_CPP "${_jnx_renut_shaders}/deko3d_glsl_switch.cpp" CACHE FILEPATH
+        "The deko3d GLSL package's source (tools/renut_port/switch_shaders.sh)" FORCE)
+    set(BANJO_RENUT_SHADER_CACHE_CPP "${_jnx_renut_shaders}/shader_cache_switch.cpp" CACHE FILEPATH
+        "Renut's shader cache for the Switch build (tools/renut_port/switch_shaders.sh)" FORCE)
+    function(banjo_renut_shader_cache_override TARGET)
+        if(NOT EXISTS "${BANJO_RENUT_SHADER_CACHE_CPP}")
+            message(FATAL_ERROR "No ${BANJO_RENUT_SHADER_CACHE_CPP}: run tools/renut_port/switch_shaders.sh")
+        endif()
+        target_sources(${TARGET} PRIVATE "${BANJO_RENUT_SHADER_CACHE_CPP}")
+        set_source_files_properties("${BANJO_RENUT_SHADER_CACHE_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    endfunction()
+endif()
+
 set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${JNX_GENERATED_DIR}/fifadll")
 include("${RENUT_APP_SRC_DIR}/renut_engine/gpu/gpu.cmake")
 
@@ -73,6 +108,18 @@ target_include_directories(jnx_renut_gpu PRIVATE
     "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}"
     "${JNX_REXSDK_DIR}/src/core")
 target_link_libraries(jnx_renut_gpu PRIVATE rex::runtime)
+if(REXGLUE_PLATFORM_SWITCH)
+    target_sources(jnx_renut_gpu PRIVATE "${RENUT_APP_SRC_DIR}/renut_engine/gpu/banjo_renut_deko3d.cpp")
+    if(EXISTS "${BANJO_DEKO3D_GLSL_CPP}")
+        target_sources(jnx_renut_gpu PRIVATE "${BANJO_DEKO3D_GLSL_CPP}")
+        set_source_files_properties("${BANJO_DEKO3D_GLSL_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    else()
+        message(FATAL_ERROR "No ${BANJO_DEKO3D_GLSL_CPP}: run tools/renut_port/switch_shaders.sh")
+    endif()
+    if(NOT REXGLUE_SWITCH_NVK)
+        target_compile_definitions(jnx_renut_gpu PRIVATE BANJO_SWITCH_NO_VULKAN=1)
+    endif()
+endif()
 target_compile_options(jnx_renut_gpu PRIVATE ${JNX_RECOMP_OPTIONS})
 if(COMMAND rexglue_apply_target_settings)
     rexglue_apply_target_settings(jnx_renut_gpu)

@@ -94,3 +94,21 @@ option(JNX_RENUT_RENDERER "Link Renut's native renderer (ported to this game) in
 if(JNX_RENUT_RENDERER)
     include("${CMAKE_SOURCE_DIR}/cmake/JabulaniRenut.cmake")
 endif()
+
+# The Switch's NRO (the SDK's rexglue_switch_add_nro: nacptool, strip, elf2nro). The game's files go to
+# sdmc:/switch/jabulaninx/game_root next to it (src/app/jabulani_app.h OnConfigurePaths).
+if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_add_nro)
+    set(JNX_SWITCH_ICON "${CMAKE_SOURCE_DIR}/assets/switch/icon.jpg")
+    set(_jnx_icon_arg)
+    if(EXISTS "${JNX_SWITCH_ICON}")
+        set(_jnx_icon_arg ICON "${JNX_SWITCH_ICON}")
+    endif()
+    # Ryujinx starts an NRO without argv: the SDK then takes this as the executable's path (its folder: game_root,
+    # jabulaninx.toml, the logs).
+    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/jabulaninx/jabulaninx.nro")
+    rexglue_switch_add_nro(jabulaninx
+        NAME "2010 FIFA World Cup South Africa"
+        AUTHOR "JabulaniNX"
+        VERSION "${PROJECT_VERSION}"
+        ${_jnx_icon_arg})
+endif()

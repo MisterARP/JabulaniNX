@@ -9,6 +9,7 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned
 #endif
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/rex_app.h>
 
@@ -84,6 +85,17 @@ class JabulaniApp : public rex::ReXApp {
     if (const JnxRenutApi *renut = JnxRenutActive()) renut->shutdown_renderer();
   }
 #endif
+
+  // A game_root folder next to the executable when no game_data_root was given: on the Switch,
+  // sdmc:/switch/jabulaninx/game_root (the extracted disc).
+  void OnConfigurePaths(rex::PathConfig& paths) override {
+    if (paths.game_data_root.empty()) {
+      const auto folder = rex::filesystem::GetExecutableFolder();
+      std::error_code ec;
+      const auto extracted = folder / "game_root";
+      if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) paths.game_data_root = extracted;
+    }
+  }
 
   // Defaults for options of the GPU plugin. It loads after OnPreSetup and registers its options late; values from the
   // built-in config wait for that registration, and a user config or the command line still overrides them.
