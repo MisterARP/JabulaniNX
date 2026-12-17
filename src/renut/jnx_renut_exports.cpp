@@ -3,7 +3,9 @@
 #include "jnx_renut_exports.h"
 
 #include <rex/runtime.h>
+#include <rex/cvar.h>
 #include <rex/ui/immediate_drawer.h>
+#include <rex/ui/keybinds.h>
 
 #include "renut_engine/gpu/banjo_renut_capture.h"
 #include "renut_engine/gpu/banjo_renut_select.h"
@@ -16,6 +18,10 @@
 #define JNX_RENUT_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+namespace renut::gpu {
+void S4CaptureRequest(int delay_ms, const char *why);  // render/draw.cpp
+}
+
 namespace {
 
 bool Active() { return banjo::renut_gpu::Active(); }
@@ -24,6 +30,13 @@ rex::ui::ImmediateDrawer *CreateOverlayDrawer() { return renut::gpu::CreateOverl
 
 bool StartRenderer(rex::ui::WindowedAppContext &app_context, rex::ui::ImGuiDrawer *(*imgui_drawer)(void *),
                    void *user) {
+#if !defined(__SWITCH__)
+  // PC: F11 asks for a full frame capture (out/pc/captures), as L3 + R3 does on the Switch; only with
+  // s4ep2_frame_capture on (read at start), so a normal run binds nothing.
+  if (REXCVAR_QUERY(bool, s4ep2_frame_capture))
+    rex::ui::RegisterBind("bind_jnx_frame_capture", "F11", "Capture the next frame whole (s4ep2_frame_capture)",
+                          [] { renut::gpu::S4CaptureRequest(0, "key (F11)"); });
+#endif
   return renut::gpu::StartRenderer(app_context, [imgui_drawer, user] { return imgui_drawer(user); });
 }
 
