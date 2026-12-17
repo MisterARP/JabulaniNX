@@ -30,6 +30,12 @@ if(WIN32)
         list(APPEND JNX_RECOMP_OPTIONS -fasync-exceptions)
     endif()
 endif()
+# The Switch (GCC), as the base's app/CMakeLists.txt builds its game code: no FMA fusing across guest statements and no
+# strict aliasing (the 360's floating point and the type-punned guest accesses, as on the PC), no errno bookkeeping in
+# math functions (sqrt is one instruction) and no x29 frame chain.
+if(REXGLUE_PLATFORM_SWITCH AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND JNX_RECOMP_OPTIONS -ffp-contract=off -fno-strict-aliasing -fno-math-errno -fomit-frame-pointer)
+endif()
 if(JNX_RECOMP_DEBUG_INFO STREQUAL "none")
     list(APPEND JNX_RECOMP_OPTIONS $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-g0>)
 elseif(JNX_RECOMP_DEBUG_INFO STREQUAL "line-tables-only")

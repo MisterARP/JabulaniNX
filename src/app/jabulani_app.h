@@ -125,6 +125,18 @@ class JabulaniApp : public rex::ReXApp {
         // D3D12 render targets through rasterizer-ordered views. With the default on an NVIDIA GPU (RTV) the match
         // loading screen, the cut-scene wipes and replay transitions came out pure black for seconds; with ROV they
         // draw, and the pitch shows 10 s after Play Match instead of 35 (PC runs r1/r2, 2026-12-16).
-        "render_target_path_d3d12 = \"rov\"\n";
+        "render_target_path_d3d12 = \"rov\"\n"
+#if defined(__SWITCH__)
+        // The first console run (handheld): ~40-45 ms of GPU a gameplay frame at a fixed 720 lines. Dynamic
+        // resolution in handheld too (540-720 lines, lower while the GPU is above banjo_renut_dynamic_gpu_ms), aiming at
+        // 30 fps.
+        "banjo_renut_dynamic_resolution_handheld = true\n"
+        "banjo_renut_dynamic_gpu_ms = 31.0\n"
+        // The sampling CPU profiler (logs/rex/banjo_profiler.log every 30 s, and a report for each game frame over
+        // 50 ms): where the game threads spend the gameplay frames' ~95 ms.
+        "banjo_cpu_profiler = true\n"
+        "banjo_slow_frame_profile_ms = 50\n"
+#endif
+        ;
   }
 };

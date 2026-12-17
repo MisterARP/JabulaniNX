@@ -119,6 +119,28 @@ if(REXGLUE_PLATFORM_SWITCH)
     if(NOT REXGLUE_SWITCH_NVK)
         target_compile_definitions(jnx_renut_gpu PRIVATE BANJO_SWITCH_NO_VULKAN=1)
     endif()
+    # RENUT_DIAG_CENSUS_OFF: no per-draw census counting on the console (the base's Switch build, its
+    # BANJO_SWITCH_DIAG_CENSUS OFF).
+    target_compile_definitions(jnx_renut_gpu PRIVATE RENUT_DIAG_CENSUS_OFF)
+    # The SDK reaches these files' hooks by weak reference (RexSwitchAppThread*: the profiler's thread names;
+    # RexSwitchKeyboardPausePresentation, RexSwitchGpuKickoffFailed), but rex/platform.h hides every declaration on the
+    # Switch and the module's hidden symbols are made local in the NRO, so the SDK's empty ones were used. Default
+    # visibility for these two files only.
+    set_property(SOURCE
+        "${RENUT_APP_SRC_DIR}/profiler/profiler.cpp"
+        "${RENUT_APP_SRC_DIR}/renut_engine/gpu/backend/present.cpp"
+        TARGET_DIRECTORY jnx_renut_gpu APPEND PROPERTY COMPILE_DEFINITIONS REX_DEFAULT_VISIBILITY)
+    # The render thread's hot files without thread-safe statics' guards (the base's banjo_renut_gpu.cmake): their
+    # function-local statics are cvars read once, the same value from any thread.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set_property(SOURCE
+            "${RENUT_APP_SRC_DIR}/renut_engine/gpu/render/draw.cpp"
+            "${RENUT_APP_SRC_DIR}/renut_engine/gpu/guest/command_buffers.cpp"
+            "${RENUT_APP_SRC_DIR}/renut_engine/gpu/ultimate.cpp"
+            "${RENUT_APP_SRC_DIR}/renut_engine/gpu/banjo_renut_tuning.cpp"
+            "${RENUT_APP_SRC_DIR}/renut_engine/gpu/backend/render_thread.cpp"
+            TARGET_DIRECTORY jnx_renut_gpu APPEND PROPERTY COMPILE_OPTIONS "-fno-threadsafe-statics")
+    endif()
 endif()
 target_compile_options(jnx_renut_gpu PRIVATE ${JNX_RECOMP_OPTIONS})
 if(COMMAND rexglue_apply_target_settings)

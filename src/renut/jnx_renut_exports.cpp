@@ -18,6 +18,9 @@
 #define JNX_RENUT_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+namespace banjo::profiler {
+void Start();  // profiler/profiler.cpp
+}
 namespace renut::gpu {
 void S4CaptureRequest(int delay_ms, const char *why);  // render/draw.cpp
 }
@@ -36,6 +39,10 @@ bool StartRenderer(rex::ui::WindowedAppContext &app_context, rex::ui::ImGuiDrawe
   if (REXCVAR_QUERY(bool, s4ep2_frame_capture))
     rex::ui::RegisterBind("bind_jnx_frame_capture", "F11", "Capture the next frame whole (s4ep2_frame_capture)",
                           [] { renut::gpu::S4CaptureRequest(0, "key (F11)"); });
+#else
+  // The Switch: per-thread CPU use, and with banjo_cpu_profiler the 500 Hz sampler's reports of the hottest code (the
+  // base's renut_app.h starts it the same way).
+  banjo::profiler::Start();
 #endif
   return renut::gpu::StartRenderer(app_context, [imgui_drawer, user] { return imgui_drawer(user); });
 }
