@@ -104,3 +104,4 @@ __pycache__/
 
 # PGO profiles (tools/pgo/pgo_merge.py): built from a session of the game, not committed
 /pgo/
+/output/

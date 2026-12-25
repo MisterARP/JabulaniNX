@@ -1,0 +1,11 @@
+{
+  "title_id": "454108E4",
+  "files": {
+    "default.xex": {"size": 888832, "sha256": "ae2e25e8935ae92c0261f308c7ce82ee6bcdf364b4260e4ab34a543a13994a99"},
+    "fifadllzf.xex": {"size": 9629696, "sha256": "701b4737d057b64a228fc8fdbe7a83546fe4b5078ef728b239176fcaa617c1da"}
+  },
+  "base": {
+    "repository": "ChanseyIsTheBest/renut_nx_ultimate_base",
+    "commit": "14672d476db11053325eb9e36fa16c37fe98e01c"
+  }
+}
