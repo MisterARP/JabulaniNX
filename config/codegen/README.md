@@ -7,6 +7,8 @@ ReXGlue code generation configuration (reNut base format, SDK 0.10.0):
 | `jabulani_manifest.toml` | The manifest: `default.xex` as the entry point and `fifadllzf.xex` as a `[[modules]]` entry with its `guest_path`, like `EAWebkit.xex` in skate3recomp-nx. |
 | `overrides/launcher_overrides.toml` | Function bounds, jump tables and indirect calls for the launcher (`default.xex`). |
 | `overrides/fifadll_overrides.toml` | The same for the game DLL (`fifadllzf.xex`), ~10x larger. |
+| `overrides/fifadll_nv_only.toml` | The nine functions generated with the register diet (non-volatile registers as locals). |
+| `overrides/*_pointers.toml` | Functions reached only through pointers. |
 
 | Module | PE name | Base | Image size |
 | --- | --- | --- | --- |

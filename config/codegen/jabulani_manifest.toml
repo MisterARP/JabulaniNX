@@ -27,7 +27,10 @@ file_path = "../../game/fifadllzf.xex"
 guest_path = 'game:\fifadllzf.xex'
 out_directory_path = "../../generated/fifadll"
 project_name = "fifadll"
+# The pointer scan first: a later include's [functions] entry replaces an earlier one for the same address whole, and
+# the hand-checked overrides must win (0x82848484 lost its share_registers mark to the scan's plain bounds entry).
 includes = [
-  "overrides/fifadll_overrides.toml",
   "overrides/fifadll_pointers.toml",
+  "overrides/fifadll_overrides.toml",
+  "overrides/fifadll_nv_only.toml",
 ]

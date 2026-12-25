@@ -1,0 +1,81 @@
+# JabulaniNX recipe 1: see tools/native/recipe.py
+base 641cc347446e9138fb1f50bfaa36a1eed8462c66d4f82a9ac131a01542dbbce5
+final d6411b92851281a59086c668fae90c78a387113735bbcdf1bd8281255a28e69d
+@ 0 1 41
++// JabulaniNX (2026-12-18, the owner: "rewrite by hand the heaviest functions of the main and render threads"):
++// sub_82A81E50 written by hand. The main thread's heaviest game function in a match (4.6 % of the Main XThread in the
++// console profile of log 054, already a localized copy before this): a model's pose packed into the render stream,
++// the writer of what sub_82A82ED0 (jnx_hand_pose.cpp) reads on the render thread.
++//
++// What it does (reverse engineered from the 9328 build's code): sub_82A81E50(r3 model, r4 stream, r5 matrices)
++//   - the stream aligned to 16 (a byte 11, or 10 and the pad's length), then four floats (matrices +112..+120, 1.0),
++//     aligned again;
++//   - with sub_82A79030's answer set: the root's scale (the rows' lengths, two Newton steps of the reciprocal square
++//     root), rotation (the largest-component quaternion of the normalized rows: vperm tables at 0x823D6150...) and
++//     position packed as half floats (vpkd3d128); otherwise the same for the first matrix in another form;
++//   - then for each bone with keys (model+32: +12 the bone list, +16 a byte of flags a bone: bit 2 the scale, bit 0
++//     the rotation, bit 1 the position): its matrix times its parent's inverse (kept in a 64-byte table on the stack,
++//     made once a parent by sub_8284A598), and the parts its flags name, packed the same way.
++//
++// Made from the recompiled function's own statements (tools/native/hand_from_generated.py, the base's guide 3.2), then
++// rewritten where the samples cost: every register in a host register (the localized copy kept the 78 vector and
++// other registers in the PPCContext: a reload after each guest store), no frame saves, and each packed value written
++// by one 16-byte store instead of the stvlx128 / stvrx128 byte loops (the same bytes). PC harness (tools/native/harness,
++// the ABI comparison, JNX_NATIVE_HARNESS_ONE_MODE, a model of real bone indices and matrices): of 397 runs, 383 equal to
++// the original; the other 14 differ only where the original itself made a NaN (random model words), whose sign and
++// payload the compiled code does not keep (a value next to a NaN half then differs too). Off in the toml:
++// jnx_hand_matrices = false (the localized copy, jnxn_sub_82A81E50, as in the earlier NROs).
++#include "fifadll_pch.h"
++
++#include "native/jnx_native_prelude.h"
++
++#ifndef JNX_HAND_NAME
++#define JNX_HAND_NAME(name) jnxh_##name
++#endif
++
++namespace {
++// stvlx128 vX,r0,rA then stvrx128 vX,rA,r31 (r31 = 16): the vector's 16 bytes, big-endian, at rA
++inline void StoreReversed16(uint8_t* base, uint32_t ea, const PPCVRegister& v) {
++  simde_mm_storeu_si128((simde__m128i*)REX_RAW_ADDR(ea),
++                        simde_mm_shuffle_epi8(simde_mm_load_si128((const simde__m128i*)v.u8),
++                                              simde_mm_load_si128((const simde__m128i*)VectorMaskL)));
++}
++}  // namespace
++
++// From sub_82A81E50 (fifadll_recomp.108.cpp) by tools/native/hand_from_generated.py: 78 registers in locals.
+@ 5 5 1
++	alignas(16) float jnx_rs[4];  // big7: the grouped reciprocal square roots
+@ 430 431 4
++	// big7: the 3 reciprocal square roots of this group (each of a Dp 0xFF broadcast: four equal lanes) in one
++	// vector operation, lane k the k-th; each then splat as before (the same bits, a third or half the FSQRT / FDIV).
++	simde_mm_store_ps(jnx_rs, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_set_ps(simde_mm_cvtss_f32(simde_mm_load_ps(L_v53.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v53.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v54.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v55.f32))))));
++	simde_mm_store_ps(L_v13.f32, simde_mm_set1_ps(jnx_rs[0]));
+@ 434 435 1
++	simde_mm_store_ps(L_v12.f32, simde_mm_set1_ps(jnx_rs[1]));
+@ 438 439 1
++	simde_mm_store_ps(L_v11.f32, simde_mm_set1_ps(jnx_rs[2]));
+@ 1092 1093 4
++	// big7: the 3 reciprocal square roots of this group (each of a Dp 0xFF broadcast: four equal lanes) in one
++	// vector operation, lane k the k-th; each then splat as before (the same bits, a third or half the FSQRT / FDIV).
++	simde_mm_store_ps(jnx_rs, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_set_ps(simde_mm_cvtss_f32(simde_mm_load_ps(L_v55.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v55.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v58.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v60.f32))))));
++	simde_mm_store_ps(L_v13.f32, simde_mm_set1_ps(jnx_rs[0]));
+@ 1096 1097 1
++	simde_mm_store_ps(L_v12.f32, simde_mm_set1_ps(jnx_rs[1]));
+@ 1100 1101 1
++	simde_mm_store_ps(L_v11.f32, simde_mm_set1_ps(jnx_rs[2]));
+@ 1569 1570 4
++	// big7: the 3 reciprocal square roots of this group (each of a Dp 0xFF broadcast: four equal lanes) in one
++	// vector operation, lane k the k-th; each then splat as before (the same bits, a third or half the FSQRT / FDIV).
++	simde_mm_store_ps(jnx_rs, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_set_ps(simde_mm_cvtss_f32(simde_mm_load_ps(L_v54.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v54.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v56.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v57.f32))))));
++	simde_mm_store_ps(L_v0.f32, simde_mm_set1_ps(jnx_rs[0]));
+@ 1577 1578 1
++	simde_mm_store_ps(L_v13.f32, simde_mm_set1_ps(jnx_rs[1]));
+@ 1581 1582 1
++	simde_mm_store_ps(L_v12.f32, simde_mm_set1_ps(jnx_rs[2]));
+@ 2215 2216 4
++	// big7: the 2 reciprocal square roots of this group (each of a Dp 0xFF broadcast: four equal lanes) in one
++	// vector operation, lane k the k-th; each then splat as before (the same bits, a third or half the FSQRT / FDIV).
++	simde_mm_store_ps(jnx_rs, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_set_ps(simde_mm_cvtss_f32(simde_mm_load_ps(L_v56.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v56.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v56.f32)), simde_mm_cvtss_f32(simde_mm_load_ps(L_v60.f32))))));
++	simde_mm_store_ps(L_v0.f32, simde_mm_set1_ps(jnx_rs[0]));
+@ 2219 2220 1
++	simde_mm_store_ps(L_v13.f32, simde_mm_set1_ps(jnx_rs[1]));

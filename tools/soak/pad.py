@@ -11,12 +11,13 @@ Buttons: UP DOWN LEFT RIGHT START BACK LB RB A B X Y.
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from soak import ROOT, capture, find_window  # noqa: E402
 
-LIVE = r'C:\Users\ander\AppData\Local\Temp\jnx_live.txt'  # no spaces: the cvar layer cuts a value at a space
+LIVE = os.path.join(tempfile.gettempdir(), 'jnx_live.txt')  # no spaces: the cvar layer cuts a value at a space
 STATE = os.path.join(ROOT, 'out', 'soak', 'current.txt')
 BITS = {'UP': 0x1, 'DOWN': 0x2, 'LEFT': 0x4, 'RIGHT': 0x8, 'START': 0x10, 'BACK': 0x20, 'LB': 0x100, 'RB': 0x200,
         'A': 0x1000, 'B': 0x2000, 'X': 0x4000, 'Y': 0x8000}

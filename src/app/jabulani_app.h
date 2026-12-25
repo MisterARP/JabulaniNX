@@ -16,9 +16,15 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned
 #if JNX_RENUT_RENDERER
 #include "jnx_renut_loader.h"
 #endif
+#include "jnx_app_switches.h"
+#include "jnx_pgo.h"
+#include "jnx_default_toml.h"  // beta 1: the toml written on a first run
 
 #if defined(__SWITCH__)
 std::string JnxNxlinkLogTarget();  // jnx_switch_app_symbols.cpp
+namespace blur::small_alloc {
+void Enable();  // repos/renut_nx_ultimate_base/app/src/blur_small_alloc.cpp
+}
 #endif
 
 class JabulaniApp : public rex::ReXApp {
@@ -31,6 +37,8 @@ class JabulaniApp : public rex::ReXApp {
 
   // The game's own settings, before the runtime reads them.
   void OnPreSetup(rex::RuntimeConfig& config) override {
+    // NRO big5: the official handheld GPU profile (jnx_gpu_boost), before the renderer starts.
+    jnx::app::StartGpuBoost();
 #if defined(_WIN32)
     // Guest Sleep(n) and timed waits run on host timers; Windows rounds them up to its 15.6 ms tick unless a process
     // asks for 1 ms. The runtime never asks, so every Sleep(1) of the game's loaders cost ~16 ms.
@@ -68,6 +76,11 @@ class JabulaniApp : public rex::ReXApp {
       return std::unique_ptr<rex::ui::ImmediateDrawer>(renut->create_overlay_drawer());
     return rex::ReXApp::OnCreateImmediateDrawer();
   }
+  // big9 (2026-12-25): the profiler window (banjo_show_profiler, L3 + R3 with jnx_overlay_combo); none was created here.
+  void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
+    if (const JnxRenutApi *renut = JnxRenutActive())
+      if (renut->create_dialogs) renut->create_dialogs(drawer);
+  }
   void OnWindowPixelSizeChanged(uint32_t pixel_width, uint32_t pixel_height) override {
     rex::ReXApp::OnWindowPixelSizeChanged(pixel_width, pixel_height);
     if (const JnxRenutApi *renut = JnxRenutActive()) renut->on_window_resized();
@@ -87,8 +100,31 @@ class JabulaniApp : public rex::ReXApp {
   }
   void OnShutdown() override {
     if (const JnxRenutApi *renut = JnxRenutActive()) renut->shutdown_renderer();
+    jnx::pgo::Stop();
+    jnx::app::StopGpuBoost();
+  }
+#else
+  void OnShutdown() override {
+    jnx::pgo::Stop();
+    jnx::app::StopGpuBoost();
   }
 #endif
+
+  // The config is loaded and logging not started yet: jnx_analisis turns the measurements (and the info log) on.
+  void OnPostConfig() override { jnx::app::ApplyAnalysisSwitch(); }
+
+  // The PGO-instrumented build (JNX_PGO=generate, src/app/jnx_pgo.cpp) saves its counts to pgo/ next to the NRO every
+  // 2 minutes, when the game loses focus (the HOME menu: it may be closed from there) and at exit; nothing otherwise.
+  void OnPostSetup() override {
+#if defined(__SWITCH__)
+    // NRO big5: the small-block arena (blur_small_alloc_mb), after setup as the base's RenutApp takes it.
+    blur::small_alloc::Enable();
+#endif
+    jnx::pgo::Start();
+  }
+  void OnWindowFocusChanged(bool focused) override {
+    if (!focused) jnx::pgo::DumpNow();
+  }
 
   // A game_root folder next to the executable when no game_data_root was given: on the Switch,
   // sdmc:/switch/jabulaninx/game_root (the extracted disc).
@@ -117,6 +153,9 @@ class JabulaniApp : public rex::ReXApp {
 
   // Defaults for options of the GPU plugin. It loads after OnPreSetup and registers its options late; values from the
   // built-in config wait for that registration, and a user config or the command line still overrides them.
+#if defined(__SWITCH__)
+  std::string_view DefaultConfigFile() const override { return {kJnxDefaultToml, sizeof(kJnxDefaultToml) - 1}; }  // beta 1
+#endif
   std::string_view BuiltInConfig() const override {
     return
         // The game binds textures whose fetch constant has type 2 ("invalid texture") in menus and matches (about
@@ -130,12 +169,52 @@ class JabulaniApp : public rex::ReXApp {
         // The first console run (handheld): ~40-45 ms of GPU a gameplay frame at a fixed 720 lines. Dynamic
         // resolution in handheld too (540-720 lines, lower while the GPU is above banjo_renut_dynamic_gpu_ms), aiming at
         // 30 fps.
-        "banjo_renut_dynamic_resolution_handheld = true\n"
         "banjo_renut_dynamic_gpu_ms = 31.0\n"
-        // The sampling CPU profiler (logs/rex/banjo_profiler.log every 30 s, and a report for each game frame over
-        // 50 ms): where the game threads spend the gameplay frames' ~95 ms.
-        "banjo_cpu_profiler = true\n"
-        "banjo_slow_frame_profile_ms = 50\n"
+        // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
+        // stay at the display's size), no dynamic resolution.
+        "banjo_renut_dynamic_resolution_handheld = false\n"
+        "banjo_renut_dynamic_resolution_docked = false\n"
+        "banjo_renut_render_height_handheld = 540\n"
+        "banjo_renut_render_height_docked = 540\n"
+        // NRO big5 (2026-12-19): play settings by default. The measurements (the sampling CPU profiler, the slow-frame
+        // reports, the GPU profile) cost CPU and SD writes during play; jnx_analisis = true turns them all on
+        // (jnx_app_switches.cpp), and logs/rex/perfil_pilas.flag the stack sampler. The log at warn: the info lines
+        // (~150 KB a minute) went to the SD during play (nfsmw-nx issue 18).
+        "banjo_cpu_profiler = false\n"
+        "banjo_slow_frame_profile_ms = 0\n"
+        "log_level = \"warn\"\n"
+        // The host stack of each guest thread: 4 MB instead of the base's 8 (31 threads at once: ~124 MB back). 8 again
+        // in the toml if a deep stack ever runs out.
+        "switch_guest_stack_mb = 4\n"
+        // Audio (docs/switch_roadmap.md, NRO B; the profiler of 2026-12-17): the EA mixer thread was busy 92 % of the
+        // time on whatever core it got, behind the game threads at the same priority, and the owner heard dropouts.
+        // It runs at a priority above the game threads (0x3B) and below the audio output and its worker (0x2A-0x2B),
+        // on any core: pinned alone to core 2 with the main thread kept off it (the run of 2026-12-17 13:37), the
+        // game's render thread went from ~10 to ~20 ms a frame. A longer queue before audout (16 game frames, 85 ms,
+        // from 10 = 53 ms) lets the mixer run late without a gap.
+        "switch_thread_priorities = \"RwAudioCore=0x2C,XMA Decoder=0x2D,XT@831BA3F0=0x2B\"\n"  // big6b_xma: XMA under the mixer; big7: the copy thread (frees the mixer's buffers) above the game
+        "audio_switch_frames_in_queue = 16\n"
+        // NRO big5 (2026-12-19): the EA mixer (86-98 % of a core in a match, log 059) mixes for two speakers: the
+        // title is told analog stereo (1) instead of Xenia's stereo + Dolby Digital (0x00010001), so it no longer mixes
+        // six channels that the port folds to stereo anyway (blur-nx: about +8 % fps). The Switch's output is stereo
+        // in both cases. 65537 in the toml: 5.1 mixing, as before.
+        "audio_speaker_config = 1\n"
+        // A kick (XMAEnableContext, from the mixer) sets the context's flag without waiting for a decode in progress,
+        // and signals the XMA Decoder only when it waits (blur-nx batch 4, #65): log 059 had ~6 % of the mixer thread
+        // in that lock and that signal. The same decodes.
+        "audio_xma_kick_without_lock = true\n"
+        "audio_xma_kick_wake_idle_only = true\n"
+        // Four cores (the owner's choice, 2026-12-17): launched from the owner's forwarder (program id below), the NRO
+        // writes sdmc:/atmosphere/contents/<id>/exefs/main.npdm granting CPU 0-3, and the forwarder's next launch gets
+        // them (a netloader launch keeps three). Mode 2: the SDK's audio output, XAudio and shader compiles on core 3,
+        // and every other thread may use core 3 too; the EA mixer (about one core in a match) keeps no pin, so it is
+        // not held to the half of core 3 the system leaves.
+        "banjo_forwarder_program_id = \"0570832665B3E000\"\n"
+        "four_core_mode = true\n"
+        "banjo_system_core = 2\n"
+        // The owner (2026-12-18): no frame cap, the raw FPS (the cap is vd_swap_min_interval_us: 33333 = 30 fps).
+        // The free core layout and the old dynamic resolution (logs 037/038: pinning the main thread to core 0 put
+        // 72 % of its frames late, the lower heights did not lower the intro's GPU time).
 #endif
         ;
   }

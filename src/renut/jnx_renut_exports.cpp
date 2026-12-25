@@ -21,9 +21,18 @@
 namespace banjo::profiler {
 void Start();  // profiler/profiler.cpp
 }
+#if defined(__SWITCH__)
+#include <cerrno>
+#include <cstdio>
+#include <string>
+#include <sys/stat.h>
+extern "C" const char *RexSwitchLogDir(void);  // the SDK's log folder (<NRO folder>/logs/rex/)
+#endif
 namespace renut::gpu {
 void S4CaptureRequest(int delay_ms, const char *why);  // render/draw.cpp
 }
+
+void JnxCreateDialogs(rex::ui::ImGuiDrawer *drawer);  // jnx_overlay.cpp
 
 namespace {
 
@@ -43,6 +52,23 @@ bool StartRenderer(rex::ui::WindowedAppContext &app_context, rex::ui::ImGuiDrawe
   // The Switch: per-thread CPU use, and with banjo_cpu_profiler the 500 Hz sampler's reports of the hottest code (the
   // base's renut_app.h starts it the same way).
   banjo::profiler::Start();
+  // The profiler writes nothing to this log and opens its file at its first report, 30 s in: say here whether it runs
+  // and whether its folder is there. (An fopen probe here failed with EIO on the console while the profiler's own
+  // file, opened later, was written: a false alarm.)
+  if (REXCVAR_QUERY(bool, banjo_cpu_profiler)) {
+    const std::string dir = RexSwitchLogDir();
+    std::string folder = dir;
+    if (!folder.empty() && folder.back() == '/') folder.pop_back();
+    struct stat st {};
+    if (stat(folder.c_str(), &st) == 0) {
+      REXLOG_INFO("[profiler] CPU profiler on: a report every 30 s appended to {}banjo_profiler.log (the audio "
+                  "counters, gaps and audout underruns, go to rex_profile.log beside it)", dir);
+    } else {
+      REXLOG_ERROR("[profiler] CPU profiler on, but its folder {} is missing (errno {})", dir, errno);
+    }
+  } else {
+    REXLOG_INFO("[profiler] CPU profiler off (banjo_cpu_profiler)");
+  }
 #endif
   return renut::gpu::StartRenderer(app_context, [imgui_drawer, user] { return imgui_drawer(user); });
 }
@@ -59,6 +85,7 @@ const JnxRenutApi kApi = {
     &renut::gpu::records::PrepareBeforeGame,
     &CaptureFrame,
     &renut::gpu::ShutdownRenderer,
+    &JnxCreateDialogs,
 };
 
 }  // namespace

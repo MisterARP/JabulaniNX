@@ -1,6 +1,9 @@
 * text=auto eol=lf
+# Some of the base's files have CRLF line ends: the patches must keep them.
+*.patch -text
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 *.png binary
 *.ico binary
 *.jpg binary
+*.xz binary

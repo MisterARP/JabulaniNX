@@ -1,5 +1,8 @@
 # Switch roadmap: one change per NRO
 
+> **History.** This is the plan followed in December 2026, before beta 1. Its figures and rules are out of date; the
+> current state is in the [README](../README.md) and [roadmap.md](roadmap.md).
+
 Milestones 5, 6 and 8 of [roadmap.md](roadmap.md) on the console, done in small steps. This is the plan we follow.
 
 ## Rules

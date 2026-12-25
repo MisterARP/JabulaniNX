@@ -1,0 +1,624 @@
+diff --git a/app/src/profiler/cpu_profiler_switch.cpp b/app/src/profiler/cpu_profiler_switch.cpp
+index 54321e87..779f9500 100644
+--- a/app/src/profiler/cpu_profiler_switch.cpp
++++ b/app/src/profiler/cpu_profiler_switch.cpp
+@@ -785,7 +785,7 @@ void os::switch_cpu_profiler::FrameWorkEnd()
+     const uint32_t mainThread = g_mainThread.load(std::memory_order_relaxed);
+     if (mainThread != 0 && current != mainThread)
+     {
+-        g_frameWorkStart = 0;
++        g_frameWorkStart = 0; { static uint32_t jnx_other = 0, jnx_runs = 0; jnx_runs = current == jnx_other ? jnx_runs + 1 : 0; jnx_other = current; if (jnx_runs >= 120) g_mainThread.store(current, std::memory_order_relaxed); }  // JabulaniNX 2026-12-24: "main" was the first presenter (the boot screens' thread) and the game thread's frames were never timed after the first report ("0 of 0 frames"); 120 presents in a row by another thread make it the one timed
+         return;
+     }
+ 
+diff --git a/app/src/profiler/profiler_overlay.h b/app/src/profiler/profiler_overlay.h
+index ef5159fb..332aa4c7 100644
+--- a/app/src/profiler/profiler_overlay.h
++++ b/app/src/profiler/profiler_overlay.h
+@@ -56,8 +56,11 @@ class ProfilerOverlayDialog : public rex::ui::ImGuiDialog {
+     if (!REXCVAR_GET(banjo_show_profiler)) return;
+     if (!AppImGuiReady()) return;  // renut-ultimate (port 66)
+ 
+-    ImGui::SetNextWindowSize(ImVec2(560.0f, 0.0f), ImGuiCond_FirstUseEver);
+-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 580.0f, 20.0f), ImGuiCond_FirstUseEver);
++    // JabulaniNX (2026-12-25): sized for 960x540 too (top right, clear of the scoreboard at the top left), see-through
++    const float jnx_w = std::min(560.0f, io.DisplaySize.x * 0.42f);
++    ImGui::SetNextWindowSize(ImVec2(jnx_w, 0.0f), ImGuiCond_FirstUseEver);
++    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - jnx_w - 10.0f, 10.0f), ImGuiCond_FirstUseEver);
++    ImGui::SetNextWindowBgAlpha(0.55f);
+     bool open = true;
+     if (ImGui::Begin("Profiler", &open)) {
+       DrawGraph();
+@@ -101,8 +104,11 @@ class ProfilerOverlayDialog : public rex::ui::ImGuiDialog {
+     if (!open) rex::cvar::SetFlagByName("banjo_show_profiler", "false");
+ 
+     // Bottom-left detailed frame pacing / vblanks / process CPU / waits panel (NFSMW-NX / LMNX style)
+-    ImGui::SetNextWindowSize(ImVec2(680.0f, 0.0f), ImGuiCond_FirstUseEver);
+-    ImGui::SetNextWindowPos(ImVec2(20.0f, std::max(20.0f, io.DisplaySize.y - 315.0f)), ImGuiCond_FirstUseEver);
++    const float jnx_pw = std::min(680.0f, io.DisplaySize.x * 0.55f);  // JabulaniNX: 960x540 too, see-through
++    ImGui::SetNextWindowSize(ImVec2(jnx_pw, 0.0f), ImGuiCond_FirstUseEver);
++    ImGui::SetNextWindowPos(ImVec2(10.0f, std::max(20.0f, io.DisplaySize.y - std::min(315.0f, io.DisplaySize.y * 0.45f))),
++                            ImGuiCond_FirstUseEver);
++    ImGui::SetNextWindowBgAlpha(0.55f);
+     bool pacing_open = true;
+     if (ImGui::Begin("Profiler (Renut)", &pacing_open)) {
+       if (io.DeltaTime > 0.0f) pacing_age_ += io.DeltaTime;
+diff --git a/sdk/cmake/rexglue_switch.cmake b/sdk/cmake/rexglue_switch.cmake
+index 4bda720e..f4d82a92 100644
+--- a/sdk/cmake/rexglue_switch.cmake
++++ b/sdk/cmake/rexglue_switch.cmake
+@@ -113,6 +113,9 @@ if(NOT TARGET rexglue_switch_startup)
+         # renut-ultimate (2026-11-16, port 145): async present (switch_perf.cpp, banjo_async_present).
+         "LINKER:--wrap=nwindowDequeueBuffer"
+         "LINKER:--wrap=svcSleepThread,--wrap=svcSetThreadCoreMask"
++        # JabulaniNX (2026-12-24): the blocking system calls, timed per thread for the slow-frame log (switch_perf.cpp, end;
++        # jnx_slow_frame_log, off: one load and a branch).
++        "LINKER:--wrap=svcWaitForAddress,--wrap=svcWaitProcessWideKeyAtomic,--wrap=svcArbitrateLock,--wrap=svcWaitSynchronization"
+         # blur-nx (2026-11-23, the boot crash): deko3d's aborts write rex_crash.log and leave a record on the stack
+         # (switch_perf.cpp, __wrap_diagAbortWithResult).
+         "LINKER:--wrap=diagAbortWithResult")
+@@ -203,9 +206,20 @@ function(rexglue_switch_link_module target_name)
+     set(_object "${_dir}/${target_name}.o")
+     set(_register "${_dir}/${target_name}_register.cpp")
+     file(MAKE_DIRECTORY "${_dir}")
++    # jabulaninx (2026-12-18): a module compiled with -flto (its objects are GIMPLE) is merged by the compiler driver,
++    # which runs the link-time optimisation over the whole module and writes machine code (-flinker-output=nolto-rel):
++    # objcopy cannot rename symbols in LTO objects. REXGLUE_SWITCH_MODULE_LTO_FLAGS: the driver's flags (the target,
++    # the optimisation level and the LTO options); empty: ld -r, as before.
++    if(REXGLUE_SWITCH_MODULE_LTO_FLAGS)
++        set(_merge_command "${CMAKE_CXX_COMPILER}" ${REXGLUE_SWITCH_MODULE_LTO_FLAGS} -r -nostdlib
++            -flinker-output=nolto-rel -Wl,--force-group-allocation
++            -Wl,--whole-archive "$<TARGET_FILE:${target_name}>" -Wl,--no-whole-archive -o "${_merged}")
++    else()
++        set(_merge_command "${REXGLUE_SWITCH_LD}" -r --force-group-allocation
++            --whole-archive "$<TARGET_FILE:${target_name}>" --no-whole-archive -o "${_merged}")
++    endif()
+     add_custom_command(OUTPUT "${_object}"
+-        COMMAND "${REXGLUE_SWITCH_LD}" -r --force-group-allocation
+-            --whole-archive "$<TARGET_FILE:${target_name}>" --no-whole-archive -o "${_merged}"
++        COMMAND ${_merge_command}
+         COMMAND "${REXGLUE_SWITCH_OBJCOPY}" --localize-hidden
+             --redefine-sym "ReXModule_Register=ReXModule_Register_${_id}"
+             --redefine-sym "ReXModule_GetImageInfo=ReXModule_GetImageInfo_${_id}"
+diff --git a/sdk/src/ui/switch_perf.cpp b/sdk/src/ui/switch_perf.cpp
+index d468eb8a..b5bfe69f 100644
+--- a/sdk/src/ui/switch_perf.cpp
++++ b/sdk/src/ui/switch_perf.cpp
+@@ -44,6 +44,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cinttypes>
++#include <cerrno>
+ #include <cstdio>
+ #include <cstdlib>  // blur-nx (2026-11-16): strtol (switch_profile_stacks_ms)
+ #include <cstring>
+@@ -94,7 +95,7 @@ Result __real_nwindowQueueBuffer(NWindow* nw, s32 slot, const NvMultiFence* fenc
+ Result __real_nwindowDequeueBuffer(NWindow* nw, s32* out_slot, NvMultiFence* out_fence);  // port 145: async present
+ Result __real_bqDequeueBuffer(Binder* b, bool async, u32 width, u32 height, s32 format, u32 usage, s32* buf,
+                               NvMultiFence* fence);
+-void __real_svcSleepThread(s64 nano);
++void __real_svcSleepThread(s64 nano); void JnxSfSleep(s64 nano); void JnxCcLine(FILE* f, size_t slot); void JnxCcHeader(FILE* f);  // JabulaniNX: the slow-frame log and the core census (end of file)
+ }
+ 
+ // banjo-nx (as futari-nx): declared here rather than through rex/cvar.h (this file is built without fmt's include path).
+@@ -948,30 +949,33 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
+   // session ran overclocked and with which CPU limit it was measured: performance tests run without
+   // overclock.
+   {
++    // JabulaniNX (2026-12-22, after a pcv fatal 2011-0102 on the console): the three clkrst sessions (CPU, GPU,
++    // memory) were opened at the first report and kept for the whole run, never closed (one that failed left the
++    // others open), beside sys-clk's, the overlay's and the title's own. Now each report opens one session at a time,
++    // reads it and closes it, then closes clkrst: at most one session of ours here, held for a read, every 10 s.
+     static bool started = false;
+-    static bool has_clkrst = false;
+-    static ClkrstSession sessions[3]{};
+     static u64 cores_mask = 0;
+     if (!started) {
+       started = true;
+       if (R_FAILED(svcGetInfo(&cores_mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0))) {
+         cores_mask = 0;
+       }
+-      if (R_SUCCEEDED(clkrstInitialize())) {
+-        static const PcvModuleId modules[3] = {PcvModuleId_CpuBus, PcvModuleId_GPU, PcvModuleId_EMC};
+-        has_clkrst = true;
+-        for (unsigned i = 0; i < 3; ++i) {
+-          if (R_FAILED(clkrstOpenSession(&sessions[i], modules[i], 3))) {
+-            has_clkrst = false;
+-          }
+-        }
+-      }
+     }
+     u32 hz[3] = {0, 0, 0};
+-    if (has_clkrst) {
++    bool has_clkrst = false;
++    if (R_SUCCEEDED(clkrstInitialize())) {
++      static const PcvModuleId modules[3] = {PcvModuleId_CpuBus, PcvModuleId_GPU, PcvModuleId_EMC};
++      has_clkrst = true;
+       for (unsigned i = 0; i < 3; ++i) {
+-        clkrstGetClockRate(&sessions[i], &hz[i]);
++        ClkrstSession session{};
++        if (R_SUCCEEDED(clkrstOpenSession(&session, modules[i], 3))) {
++          clkrstGetClockRate(&session, &hz[i]);
++          clkrstCloseSession(&session);
++        } else {
++          has_clkrst = false;
++        }
+       }
++      clkrstExit();
+     }
+     unsigned cores = 0;
+     for (unsigned i = 0; i < 64; ++i) {
+@@ -1002,7 +1006,7 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
+                  double(hz[0]) / 1.0e6, double(hz[1]) / 1.0e6, double(hz[2]) / 1.0e6,
+                  has_clkrst ? "" : " (clkrst not available)", cores,
+                  (unsigned long long)cores_mask, double(degrees_soc), double(degrees_board),
+-                 has_ts ? "" : " (ts not available)");
++                 has_ts ? "" : " (ts not available)"); JnxCcHeader(f);  // JabulaniNX: jnx_core_census (end of file)
+     // banjo-nx (2026-10-27): the system core (4-core mode, threading_switch.h): how much of it nobody used over the
+     // interval (sampled by the audio output thread, which runs there), and the mode.
+     const int system_core = RexSwitchSystemCore();
+@@ -1183,7 +1187,7 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
+                  static_cast<int>(preferred), static_cast<unsigned long long>(mask),
+                  static_cast<unsigned long long>(s.stack_deepest.load(std::memory_order_relaxed) >> 10),
+                  static_cast<unsigned long long>(g_stack_deepest_all.load(std::memory_order_relaxed) >> 10),
+-                 s.yields_s, s.sleeps_s, s.sleep_ms, s.long_s);
++                 s.yields_s, s.sleeps_s, s.sleep_ms, s.long_s); JnxCcLine(f, i);  // JabulaniNX: jnx_core_census
+ 
+     auto lo = std::lower_bound(samples.begin(), samples.end(), i,
+                                [](const Sample& a, size_t v) { return a.slot < v; });
+@@ -2196,11 +2200,11 @@ void AddOwn(std::atomic<u64>& counter, u64 value) {  // one writer: a load and a
+ 
+ void __wrap_svcSleepThread(s64 nano) {
+   if (!g_count_calls.load(std::memory_order_relaxed)) {  // blur-nx (2026-11-17, audit #29)
+-    __real_svcSleepThread(nano);
++    JnxSfSleep(nano);  // JabulaniNX: __real_svcSleepThread, timed for the slow-frame log when it is on
+     return;
+   }
+   const u64 from = armGetSystemTick();
+-  __real_svcSleepThread(nano);
++  JnxSfSleep(nano);  // JabulaniNX: as above
+   Note(nano == 0 ? kSleep0 : nano < 0 ? kSleepYield : nano <= 1000000 ? kSleepShort : kSleepLong, from);
+   if (Slot* slot = CurrentSlot()) {  // blur-nx (2026-11-13, M-44): the thread's own counters
+     if (nano <= 0) {
+@@ -2348,3 +2352,440 @@ unsigned int RexSwitchPauseOtherThreads(void) {
+ }
+ 
+ }  // extern "C"
++
++/*
++ * JabulaniNX (2026-12-24, after big8 final; jnx_slow_frame_log = T ms, the title's key, 0 = off): the slow-frame ring
++ * log. renut's frame_stats.cpp calls RexSwitchSlowFrameNote at each game frame (D3DDevice_Swap, on the game thread,
++ * under its own lock), with the frame's waits for the renderer it knows (fences, Swap's frames-ahead limit, the
++ * display, the limiter) and its longest render thread and GPU frames. Here each watched thread's CPU in the frame
++ * (svcGetInfo ThreadTickCount) and its time inside blocking system calls (svcWaitForAddress,
++ * svcWaitProcessWideKeyAtomic, svcArbitrateLock, svcWaitSynchronization, svcSleepThread: the wrappers below, which
++ * count only while the log is on) are taken; the rest of the frame, wall - CPU - blocked, is the time the thread was
++ * runnable but not running (preempted, or waiting for a core), plus the few microseconds of the calls themselves.
++ * A frame of T ms or more goes to <log folder>slow_frames.log with the two before it; every 10 s a summary line.
++ * The lines are written by a writer thread of their own (never on the game thread). Off, the wrappers are one load
++ * and a branch before the system call.
++ */
++#include <mutex>  // JabulaniNX: the slow-frame log's writer hand-over
++
++namespace {
++std::atomic<int> g_sf_state{0};  // 0: key not read yet, 1: on, 2: off
++std::atomic<u64> g_sf_blocked[kMaxThreads];  // per slot: ticks inside blocking system calls
++constexpr int kSfWatch = 12;
++// The watched threads by name prefix (the profiler's slot names); the Job Manager's four are taken in slot order.
++const char* const kSfPrefix[kSfWatch] = {"Main XThread", "RenderThread", "renut render", "Job Manager", "Job Manager",
++                                         "Job Manager",  "Job Manager",  "RwAudioCore",  "XMA Decoder", "renut stage",
++                                         "FEThread",     "XT@831BA3F0"};
++const char* const kSfLabel[kSfWatch] = {"Main", "RenderThread", "renut render", "Job0", "Job1", "Job2", "Job3",
++                                        "AudioDac",  "XMA",  "renut stage", "FE", "AudioCopy"};
++struct SfThread {
++  size_t slot = kMaxThreads;
++  u32 handle = 0;
++  u64 cpu = 0, blocked = 0;
++};
++struct SfFrame {
++  float wall = 0.0f, wait[4] = {}, render = 0.0f, gpu = 0.0f;
++  float cpu[kSfWatch + 1] = {}, blocked[kSfWatch + 1] = {};  // [kSfWatch]: the thread at Swap
++  u64 number = 0;
++  double at_s = 0.0;
++  double sys_s = 0.0;  // JabulaniNX: the system tick in seconds (overlay.log's clock too)
++};
++struct SfState {
++  u32 threshold_ms = 0;
++  u32 cap = 40;  // JabulaniNX: jnx_slow_frame_cap, lines a 10 s window
++  SfThread watch[kSfWatch + 1];
++  u64 last_tick = 0, first_tick = 0, frames = 0, resolve_at = 0;
++  SfFrame ring[4];
++  // the 10 s summary
++  u64 window_tick = 0;
++  u32 window_frames = 0, window_slow = 0, window_lines = 0;
++  double slow_sum[3][kSfWatch + 1] = {}, all_sum[3][kSfWatch + 1] = {};  // cpu, blocked, ready
++  // the writer
++  std::mutex text_mutex;
++  std::string text;
++};
++SfState* g_sf = nullptr;
++
++inline bool SfOn() { return g_sf_state.load(std::memory_order_relaxed) == 1; }
++
++/*
++ * JabulaniNX (2026-12-24, the walk-out's two speed groups): the core census (jnx_core_census, the title's key, off by
++ * default). Each registered thread, at every blocking system call and every yield (the wrappers below), adds the wall
++ * time since it last woke to the core it woke on (svcGetCurrentProcessorNumber after the call), and counts a migration
++ * when it wakes on another core than the last time. Preemption moves in the middle of a run are not seen (no system
++ * call), so the shares are "time between its waits by the core it woke on" (running or ready). The thread at Swap is
++ * also sampled once a frame. rex_profile.log prints them per thread (the "-- thread" lines) and, once, the process's
++ * biggest memory regions. Off: the wrappers' one load and branch (shared with the slow-frame log), nothing else.
++ */
++std::atomic<bool> g_wrap_on{false}, g_cc_on{false};
++std::atomic<u64> g_cc_ticks[kMaxThreads][4];
++u64 g_cc_wake[kMaxThreads];      // written by the slot's own thread only
++u8 g_cc_core[kMaxThreads];       // 0: not seen yet, else core + 1
++std::atomic<u32> g_cc_migr[kMaxThreads], g_cc_wakes[kMaxThreads];
++std::atomic<u32> g_cc_frame_core[4], g_cc_frame_moves;
++u8 g_cc_frame_last = 0;
++
++inline void CcBefore(u64 now) {
++  if (!g_cc_on.load(std::memory_order_relaxed)) return;
++  if (Slot* slot = CurrentSlot()) {
++    const size_t i = size_t(slot - g_slots);
++    if (g_cc_wake[i] != 0 && g_cc_core[i] != 0) g_cc_ticks[i][g_cc_core[i] - 1].fetch_add(now - g_cc_wake[i], std::memory_order_relaxed);
++    g_cc_wake[i] = 0;
++  }
++}
++inline void CcAfter() {
++  if (!g_cc_on.load(std::memory_order_relaxed)) return;
++  if (Slot* slot = CurrentSlot()) {
++    const size_t i = size_t(slot - g_slots);
++    const u8 core = u8((svcGetCurrentProcessorNumber() & 3) + 1);
++    if (g_cc_core[i] != 0 && g_cc_core[i] != core) g_cc_migr[i].fetch_add(1, std::memory_order_relaxed);
++    g_cc_wakes[i].fetch_add(1, std::memory_order_relaxed);
++    g_cc_core[i] = core;
++    g_cc_wake[i] = armGetSystemTick();
++  }
++}
++void CcFrame() {
++  const u8 core = u8(svcGetCurrentProcessorNumber() & 3);
++  g_cc_frame_core[core].fetch_add(1, std::memory_order_relaxed);
++  if (g_cc_frame_last != 0 && g_cc_frame_last != core + 1) g_cc_frame_moves.fetch_add(1, std::memory_order_relaxed);
++  g_cc_frame_last = u8(core + 1);
++}
++
++void SfAddBlocked(u64 from) {
++  if (Slot* slot = CurrentSlot()) {
++    g_sf_blocked[size_t(slot - g_slots)].fetch_add(armGetSystemTick() - from, std::memory_order_relaxed);
++  }
++}
++
++double SfMs(u64 ticks) { return double(ticks) * 1000.0 / double(armGetSystemTickFreq()); }
++
++// JabulaniNX (2026-12-25): the text so far to slow_frames.log; the first fopen failure said once on stderr
++// (rex_stderr.log), and the text then goes there instead.
++void SfFlush(std::string& chunk) {
++  static const std::string path = std::string(RexSwitchLogDir()) + "slow_frames.log";
++  static bool said = false;
++  {
++    std::lock_guard lock(g_sf->text_mutex);
++    chunk.swap(g_sf->text);
++  }
++  if (chunk.empty()) return;
++  if (FILE* f = std::fopen(path.c_str(), "a")) {
++    std::fwrite(chunk.data(), 1, chunk.size(), f);
++    std::fclose(f);
++  } else {
++    if (!said) std::fprintf(stderr, "[slow frames] fopen %s failed (errno %d): the lines go here\n", path.c_str(), errno);
++    said = true;
++    std::fwrite(chunk.data(), 1, chunk.size(), stderr);
++  }
++  chunk.clear();
++}
++bool g_sf_inline = false;  // no writer thread: the frame note flushes every 120 frames itself
++
++void SfWriter(void*) {
++  std::string chunk;
++  for (;;) {
++    __real_svcSleepThread(1000000000LL);
++    SfFlush(chunk);
++  }
++}
++
++void SfResolve(SfState& s) {
++  for (int w = 0; w < kSfWatch; ++w) {
++    SfThread& t = s.watch[w];
++    if (t.slot < kMaxThreads && g_slots[t.slot].handle.load(std::memory_order_relaxed) == t.handle) continue;
++    t.slot = kMaxThreads;
++    t.handle = 0;
++    for (size_t i = 0; i < kMaxThreads; ++i) {
++      const u32 h = g_slots[i].handle.load(std::memory_order_relaxed);
++      if (!h || std::strncmp(g_slots[i].name, kSfPrefix[w], std::strlen(kSfPrefix[w])) != 0) continue;
++      bool taken = false;
++      for (int o = 0; o < kSfWatch; ++o) taken |= o != w && s.watch[o].slot == i;
++      if (taken) continue;
++      t.slot = i;
++      t.handle = h;
++      u64 ticks = 0;
++      svcGetInfo(&ticks, InfoType_ThreadTickCount, h, UINT64_MAX);
++      t.cpu = ticks;
++      t.blocked = g_sf_blocked[i].load(std::memory_order_relaxed);
++      break;
++    }
++  }
++}
++
++void SfLineFrame(std::string& out, const SfFrame& f, bool full) {
++  char buf[256];
++  std::snprintf(buf, sizeof(buf), "#%llu %.1f ms at %.1f s (sys %.3f): waits %.1f/%.1f/%.1f/%.1f, render %.1f, GPU %.1f |",
++                (unsigned long long)f.number, f.wall, f.at_s, f.sys_s, f.wait[0], f.wait[1], f.wait[2], f.wait[3], f.render,
++                f.gpu);
++  out += buf;
++  for (int w = 0; w <= kSfWatch; ++w) {
++    if ((!full && w != 0 && w != kSfWatch) || f.cpu[w] < 0.0f) continue;
++    const float ready = std::max(0.0f, f.wall - f.cpu[w] - f.blocked[w]);
++    std::snprintf(buf, sizeof(buf), " %s %.1f/%.1f/%.1f;", w == kSfWatch ? "Swap thread" : kSfLabel[w], f.cpu[w],
++                  f.blocked[w], ready);
++    out += buf;
++  }
++  out += '\n';
++}
++}  // namespace
++
++extern "C" {
++Result __real_svcWaitForAddress(void* address, u32 arb_type, s64 value, s64 timeout);
++Result __real_svcWaitProcessWideKeyAtomic(u32* key, u32* tag_location, u32 self_tag, u64 timeout);
++Result __real_svcArbitrateLock(u32 wait_tag, u32* tag_location, u32 self_tag);
++Result __real_svcWaitSynchronization(s32* index, const Handle* handles, s32 handle_count, u64 timeout);
++
++Result __wrap_svcWaitForAddress(void* address, u32 arb_type, s64 value, s64 timeout) {
++  if (!g_wrap_on.load(std::memory_order_relaxed)) [[likely]] return __real_svcWaitForAddress(address, arb_type, value, timeout);
++  const u64 from = armGetSystemTick();
++  CcBefore(from);
++  const Result rc = __real_svcWaitForAddress(address, arb_type, value, timeout);
++  if (SfOn()) SfAddBlocked(from);
++  CcAfter();
++  return rc;
++}
++Result __wrap_svcWaitProcessWideKeyAtomic(u32* key, u32* tag_location, u32 self_tag, u64 timeout) {
++  if (!g_wrap_on.load(std::memory_order_relaxed)) [[likely]] return __real_svcWaitProcessWideKeyAtomic(key, tag_location, self_tag, timeout);
++  const u64 from = armGetSystemTick();
++  CcBefore(from);
++  const Result rc = __real_svcWaitProcessWideKeyAtomic(key, tag_location, self_tag, timeout);
++  if (SfOn()) SfAddBlocked(from);
++  CcAfter();
++  return rc;
++}
++Result __wrap_svcArbitrateLock(u32 wait_tag, u32* tag_location, u32 self_tag) {
++  if (!g_wrap_on.load(std::memory_order_relaxed)) [[likely]] return __real_svcArbitrateLock(wait_tag, tag_location, self_tag);
++  const u64 from = armGetSystemTick();
++  CcBefore(from);
++  const Result rc = __real_svcArbitrateLock(wait_tag, tag_location, self_tag);
++  if (SfOn()) SfAddBlocked(from);
++  CcAfter();
++  return rc;
++}
++Result __wrap_svcWaitSynchronization(s32* index, const Handle* handles, s32 handle_count, u64 timeout) {
++  if (!g_wrap_on.load(std::memory_order_relaxed)) [[likely]] return __real_svcWaitSynchronization(index, handles, handle_count, timeout);
++  const u64 from = armGetSystemTick();
++  CcBefore(from);
++  const Result rc = __real_svcWaitSynchronization(index, handles, handle_count, timeout);
++  if (SfOn()) SfAddBlocked(from);
++  CcAfter();
++  return rc;
++}
++// svcSleepThread's wrapper (above) sleeps through this: a sleep is blocked time too (a yield, 0 or negative, is not).
++void JnxSfSleep(s64 nano) {
++  if (!g_wrap_on.load(std::memory_order_relaxed)) [[likely]] {
++    __real_svcSleepThread(nano);
++    return;
++  }
++  const u64 from = armGetSystemTick();
++  CcBefore(from);  // a yield can move the thread too: counted by the core census, not as blocked time
++  __real_svcSleepThread(nano);
++  if (nano > 0 && SfOn()) SfAddBlocked(from);
++  CcAfter();
++}
++
++void RexSwitchSlowFrameNote(u64 now_tick, const double* wait4, double render_ms, double gpu_ms) {
++  int state = g_sf_state.load(std::memory_order_relaxed);
++  if (state == 2) [[likely]] return;
++  if (g_cc_on.load(std::memory_order_relaxed)) CcFrame();  // JabulaniNX: the core census's frame-boundary sample
++  if (state == 3) return;  // the core census alone
++  if (state == 0) {
++    const std::string value = rex::cvar::GetFlagByName("jnx_slow_frame_log");
++    const long ms = value.empty() ? 0 : std::strtol(value.c_str(), nullptr, 10);
++    const std::string census = rex::cvar::GetFlagByName("jnx_core_census");
++    g_cc_on.store(census == "true" || census == "1", std::memory_order_relaxed);
++    if (ms <= 0) {
++      g_sf_state.store(g_cc_on.load(std::memory_order_relaxed) ? 3 : 2, std::memory_order_relaxed);
++      g_wrap_on.store(g_cc_on.load(std::memory_order_relaxed), std::memory_order_relaxed);
++      if (g_cc_on.load(std::memory_order_relaxed)) CcFrame();
++      return;
++    }
++    g_wrap_on.store(true, std::memory_order_relaxed);
++    g_sf = new SfState();
++    g_sf->threshold_ms = u32(ms);
++    {
++      const std::string cap = rex::cvar::GetFlagByName("jnx_slow_frame_cap");
++      const long c = cap.empty() ? 40 : std::strtol(cap.c_str(), nullptr, 10);
++      g_sf->cap = c > 0 ? u32(c) : 40;
++    }
++    static Thread writer;
++    // JabulaniNX (2026-12-25): priority 0x3B, as the game's threads (0x3F, the lowest, never ran: no file)
++    const Result rc_create = threadCreate(&writer, SfWriter, nullptr, nullptr, 64 * 1024, 0x3B, -2);
++    const Result rc_start = R_SUCCEEDED(rc_create) ? threadStart(&writer) : rc_create;
++    g_sf_inline = R_FAILED(rc_start);
++    std::fprintf(stderr, "[slow frames] on at %ld ms: writer thread create 0x%x start 0x%x%s\n", ms, rc_create, rc_start,
++                 g_sf_inline ? " (written from the frame note instead)" : "");
++    g_sf_state.store(1, std::memory_order_relaxed);
++    state = 1;
++  }
++  SfState& s = *g_sf;
++  if (g_sf_inline && s.frames % 120 == 0) { static std::string chunk; SfFlush(chunk); }  // JabulaniNX: no writer thread
++  // The thread at Swap: found every frame (cheap: its slot is a thread_local).
++  {
++    Slot* own = CurrentSlot();
++    SfThread& t = s.watch[kSfWatch];
++    const size_t slot = own ? size_t(own - g_slots) : kMaxThreads;
++    if (slot != t.slot) {
++      t.slot = slot;
++      t.handle = threadGetCurHandle();
++      t.cpu = t.blocked = 0;
++      svcGetInfo(&t.cpu, InfoType_ThreadTickCount, t.handle, UINT64_MAX);
++      if (slot < kMaxThreads) t.blocked = g_sf_blocked[slot].load(std::memory_order_relaxed);
++    }
++  }
++  if (s.frames >= s.resolve_at) {  // names are set after the threads start: looked for again every 2 s
++    SfResolve(s);
++    s.resolve_at = s.frames + 120;
++  }
++  SfFrame f;
++  if (s.last_tick != 0) {
++    f.wall = float(SfMs(now_tick - s.last_tick));
++    for (int i = 0; i < 4; ++i) f.wait[i] = float(wait4[i]);
++    f.render = float(render_ms);
++    f.gpu = float(gpu_ms);
++  } else {
++    s.first_tick = s.window_tick = now_tick;
++  }
++  for (int w = 0; w <= kSfWatch; ++w) {
++    SfThread& t = s.watch[w];
++    u64 ticks = 0;
++    if ((t.slot >= kMaxThreads && w != kSfWatch) ||
++        R_FAILED(svcGetInfo(&ticks, InfoType_ThreadTickCount, t.handle, UINT64_MAX))) {
++      f.cpu[w] = -1.0f;  // not found (yet): left out of the lines and the sums
++      continue;
++    }
++    const u64 blocked = t.slot < kMaxThreads ? g_sf_blocked[t.slot].load(std::memory_order_relaxed) : 0;
++    f.cpu[w] = float(SfMs(ticks - t.cpu));
++    f.blocked[w] = float(SfMs(blocked - t.blocked));
++    t.cpu = ticks;
++    t.blocked = blocked;
++  }
++  s.last_tick = now_tick;
++  f.number = ++s.frames;
++  f.at_s = SfMs(now_tick - s.first_tick) / 1000.0;
++  f.sys_s = double(now_tick) / double(armGetSystemTickFreq());
++  if (f.number > 1) {
++    const bool slow = f.wall >= float(s.threshold_ms);
++    ++s.window_frames;
++    s.window_slow += slow;
++    for (int w = 0; w <= kSfWatch; ++w) {
++      if (f.cpu[w] < 0.0f) continue;
++      const double v[3] = {f.cpu[w], f.blocked[w], std::max(0.0, double(f.wall) - f.cpu[w] - f.blocked[w])};
++      for (int k = 0; k < 3; ++k) {
++        s.all_sum[k][w] += v[k];
++        if (slow) s.slow_sum[k][w] += v[k];
++      }
++    }
++    if (slow && s.window_lines < s.cap) {
++      ++s.window_lines;
++      std::string out = "[slow frame] ";
++      SfLineFrame(out, f, true);
++      for (int back = 2; back >= 1; --back) {
++        const SfFrame& p = s.ring[(f.number - back) % 4];
++        if (p.number + back != f.number) continue;
++        out += "  before: ";
++        SfLineFrame(out, p, false);
++      }
++      std::lock_guard lock(s.text_mutex);
++      s.text += out;
++    }
++  }
++  s.ring[f.number % 4] = f;
++  if (SfMs(now_tick - s.window_tick) >= 10000.0 && s.window_frames) {
++    std::string out;
++    char buf[160];
++    std::snprintf(buf, sizeof(buf), "[slow frames] 10 s: %u frames, %u of %u ms or more (%u written); mean ms "
++                  "cpu/blocked/ready in the slow ones | in all:", s.window_frames, s.window_slow, s.threshold_ms,
++                  s.window_lines);
++    out += buf;
++    for (int w = 0; w <= kSfWatch; ++w) {
++      if (w < kSfWatch && s.watch[w].slot >= kMaxThreads) continue;
++      const double ns = s.window_slow ? s.window_slow : 1, na = s.window_frames;
++      std::snprintf(buf, sizeof(buf), " %s %.1f/%.1f/%.1f | %.1f/%.1f/%.1f;", w == kSfWatch ? "Swap thread" : kSfLabel[w],
++                    s.slow_sum[0][w] / ns, s.slow_sum[1][w] / ns, s.slow_sum[2][w] / ns, s.all_sum[0][w] / na,
++                    s.all_sum[1][w] / na, s.all_sum[2][w] / na);
++      out += buf;
++    }
++    out += '\n';
++    s.window_tick = now_tick;
++    s.window_frames = s.window_slow = s.window_lines = 0;
++    for (auto& a : s.slow_sum) for (double& v : a) v = 0.0;
++    for (auto& a : s.all_sum) for (double& v : a) v = 0.0;
++    std::lock_guard lock(s.text_mutex);
++    s.text += out;
++  }
++}
++// JabulaniNX: the core census's lines in rex_profile.log (see CcBefore). Called by the report (the profiler thread).
++void JnxCcLine(FILE* f, size_t i) {
++  if (!g_cc_on.load(std::memory_order_relaxed) || i >= kMaxThreads) return;
++  static u64 last_ticks[kMaxThreads][4], last_at[kMaxThreads];
++  static u32 last_migr[kMaxThreads], last_wakes[kMaxThreads];
++  const u64 now = armGetSystemTick();
++  u64 d[4], sum = 0;
++  for (int c = 0; c < 4; ++c) {
++    const u64 t = g_cc_ticks[i][c].load(std::memory_order_relaxed);
++    d[c] = t - last_ticks[i][c];
++    last_ticks[i][c] = t;
++    sum += d[c];
++  }
++  const u32 migr = g_cc_migr[i].load(std::memory_order_relaxed), wakes = g_cc_wakes[i].load(std::memory_order_relaxed);
++  const double secs = last_at[i] ? double(now - last_at[i]) / double(armGetSystemTickFreq()) : 0.0;
++  const u32 dm = migr - last_migr[i], dw = wakes - last_wakes[i];
++  last_migr[i] = migr;
++  last_wakes[i] = wakes;
++  last_at[i] = now;
++  if (secs <= 0.0 || dw == 0) return;
++  const double k = sum ? 100.0 / double(sum) : 0.0;
++  std::fprintf(f, "   cores (jnx_core_census; time between its waits, by the core it woke on): 0 %.0f%%, 1 %.0f%%, "
++               "2 %.0f%%, 3 %.0f%% of %.0f ms a second | migrations %.1f a second of %.0f wakes a second\n",
++               double(d[0]) * k, double(d[1]) * k, double(d[2]) * k, double(d[3]) * k,
++               double(sum) * 1000.0 / double(armGetSystemTickFreq()) / secs, double(dm) / secs, double(dw) / secs);
++}
++
++void JnxCcHeader(FILE* f) {
++  if (!g_cc_on.load(std::memory_order_relaxed)) return;
++  static bool mapped = false;
++  if (!mapped) {  // once: the process's biggest memory regions (where the big blocks landed at boot)
++    mapped = true;
++    struct Region { u64 addr, size; u32 type, perm; };
++    Region top[12] = {};
++    u64 addr = 0;
++    for (int guard = 0; guard < 100000; ++guard) {
++      MemoryInfo info{};
++      u32 page = 0;
++      if (R_FAILED(svcQueryMemory(&info, &page, addr))) break;
++      if (info.type != MemType_Unmapped && info.size >= (8ull << 20)) {
++        int at = 11;
++        if (info.size > top[11].size) {
++          while (at > 0 && top[at - 1].size < info.size) { top[at] = top[at - 1]; --at; }
++          top[at] = {info.addr, info.size, info.type, info.perm};
++        }
++      }
++      const u64 next = info.addr + info.size;
++      if (next <= addr) break;
++      addr = next;
++    }
++    std::fprintf(f, "     memory map (jnx_core_census, once): the biggest regions:");
++    for (const Region& r : top) {
++      if (r.size) std::fprintf(f, " 0x%llx %llu MB (type 0x%X, perm %u);", (unsigned long long)r.addr,
++                               (unsigned long long)(r.size >> 20), r.type, r.perm);
++    }
++    std::fprintf(f, "\n");
++  }
++  static u32 last[4], last_moves;
++  u32 d[4], sum = 0;
++  for (int c = 0; c < 4; ++c) {
++    const u32 v = g_cc_frame_core[c].load(std::memory_order_relaxed);
++    d[c] = v - last[c];
++    last[c] = v;
++    sum += d[c];
++  }
++  const u32 moves = g_cc_frame_moves.load(std::memory_order_relaxed), dm = moves - last_moves;
++  last_moves = moves;
++  if (sum) {
++    std::fprintf(f, "     core census: the thread at Swap, at its %u frames: core 0 %u%%, 1 %u%%, 2 %u%%, 3 %u%%; "
++                 "on another core than the frame before %u times\n", sum, d[0] * 100 / sum, d[1] * 100 / sum,
++                 d[2] * 100 / sum, d[3] * 100 / sum, dm);
++  }
++}
++}  // extern "C"
+\ No newline at end of file

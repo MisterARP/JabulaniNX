@@ -1,0 +1,112 @@
+# Render and sampler state functions of fifadllzf, from its static state tables (0x838EF4B0: {get,set,default} x101, then {default,get,set} x20).
+ 10 SetRenderState_ZEnable                        8271D9E0  GetRenderState_ZEnable                        8271DA18  default 00000001
+ 11 SetRenderState_ZFunc                          8271DA50  GetRenderState_ZFunc                          8271DA78  default 00000003
+ 12 SetRenderState_ZWriteEnable                   8271DA20  GetRenderState_ZWriteEnable                   8271DA40  default 00000001
+ 13 SetRenderState_FillMode                       8271D2E8  GetRenderState_FillMode                       8271D308  default 00000000
+ 14 SetRenderState_CullMode                       8271D2B8  GetRenderState_CullMode                       8271D2D8  default 00000006
+ 15 SetRenderState_AlphaBlendEnable               8271D350  GetRenderState_AlphaBlendEnable               8271D3D0  default 00000000
+ 16 SetRenderState_SeparateAlphaBlendEnable       8271D6E0  GetRenderState_SeparateAlphaBlendEnable       8271D768  default 00000000
+ 17 SetRenderState_BlendFactor                    8271D808  GetRenderState_BlendFactor                    8271D898  default FFFFFFFF
+ 18 SetRenderState_SrcBlend                       8271D470  GetRenderState_SrcBlend                       8271D4F0  default 00000001
+ 19 SetRenderState_DestBlend                      8271D500  GetRenderState_DestBlend                      8271D580  default 00000000
+ 20 SetRenderState_BlendOp                        8271D3E0  GetRenderState_BlendOp                        8271D460  default 00000000
+ 21 SetRenderState_SrcBlendAlpha                  8271D600  GetRenderState_SrcBlendAlpha                  8271D660  default 00000001
+ 22 SetRenderState_DestBlendAlpha                 8271D670  GetRenderState_DestBlendAlpha                 8271D6D0  default 00000000
+ 23 SetRenderState_BlendOpAlpha                   8271D590  GetRenderState_BlendOpAlpha                   8271D5F0  default 00000000
+ 24 SetRenderState_AlphaTestEnable                8271D318  GetRenderState_AlphaTestEnable                8271D340  default 00000000
+ 25 SetRenderState_AlphaRef                       8271D778  GetRenderState_AlphaRef                       8271D7B0  default 00000000
+ 26 SetRenderState_AlphaFunc                      8271D7D8  GetRenderState_AlphaFunc                      8271D7F8  default 00000007
+ 27 SetRenderState_StencilEnable                  8271DA88  GetRenderState_StencilEnable                  8271DAC0  default 00000000
+ 28 SetRenderState_TwoSidedStencilMode            8271DAC8  GetRenderState_TwoSidedStencilMode            8271DAF0  default 00000000
+ 29 SetRenderState_StencilFail                    8271DB30  GetRenderState_StencilFail                    8271DB58  default 00000000
+ 30 SetRenderState_StencilZFail                   8271DB68  GetRenderState_StencilZFail                   8271DB90  default 00000000
+ 31 SetRenderState_StencilPass                    8271DBA0  GetRenderState_StencilPass                    8271DBC0  default 00000000
+ 32 SetRenderState_StencilFunc                    8271DB00  GetRenderState_StencilFunc                    8271DB20  default 00000007
+ 33 SetRenderState_StencilRef                     8271DCA0  GetRenderState_StencilRef                     8271DCB8  default 00000000
+ 34 SetRenderState_StencilMask                    8271DCC0  GetRenderState_StencilMask                    8271DCD8  default FFFFFFFF
+ 35 SetRenderState_StencilWriteMask               8271DCE0  GetRenderState_StencilWriteMask               8271DCF8  default FFFFFFFF
+ 36 SetRenderState_CCWStencilFail                 8271DC00  GetRenderState_CCWStencilFail                 8271DC28  default 00000000
+ 37 SetRenderState_CCWStencilZFail                8271DC38  GetRenderState_CCWStencilZFail                8271DC60  default 00000000
+ 38 SetRenderState_CCWStencilPass                 8271DC70  GetRenderState_CCWStencilPass                 8271DC90  default 00000000
+ 39 SetRenderState_CCWStencilFunc                 8271DBD0  GetRenderState_CCWStencilFunc                 8271DBF0  default 00000007
+ 40 SetRenderState_CCWStencilRef                  8271DD00  GetRenderState_CCWStencilRef                  8271DD18  default 00000000
+ 41 SetRenderState_CCWStencilMask                 8271DD20  GetRenderState_CCWStencilMask                 8271DD38  default FFFFFFFF
+ 42 SetRenderState_CCWStencilWriteMask            8271DD40  GetRenderState_CCWStencilWriteMask            8271DD58  default FFFFFFFF
+ 43 SetRenderState_ClipPlaneEnable                8271DD60  GetRenderState_ClipPlaneEnable                8271DDA8  default 00000000
+ 44 SetRenderState_PointSize                      8271E090  GetRenderState_PointSize                      8271E0D8  default 3F800000
+ 45 SetRenderState_PointSizeMin                   8271E0E8  GetRenderState_PointSizeMin                   8271E128  default 3F800000
+ 46 SetRenderState_PointSpriteEnable              8271E080  GetRenderState_PointSpriteEnable              8271E088  default 00000000
+ 47 SetRenderState_PointSizeMax                   8271E138  GetRenderState_PointSizeMax                   8271E178  default 42800000
+ 48 SetRenderState_MultiSampleAntiAlias           8271DF30  GetRenderState_MultiSampleAntiAlias           8271DF50  default 00000001
+ 49 SetRenderState_MultiSampleMask                8271DF60  GetRenderState_MultiSampleMask                8271DF78  default FFFFFFFF
+ 50 SetRenderState_ScissorTestEnable              8271FF70  GetRenderState_ScissorTestEnable              8271DDB8  default 00000000
+ 51 SetRenderState_SlopeScaleDepthBias            8271DDC0  GetRenderState_SlopeScaleDepthBias            8271DE68  default 00000000
+ 52 SetRenderState_DepthBias                      8271DE88  GetRenderState_DepthBias                      8271DF20  default 00000000
+ 53 SetRenderState_ColorWriteEnable0              8271DF80  GetRenderState_ColorWriteEnable0              8271DFB8  default 0000000F
+ 54 SetRenderState_ColorWriteEnable1              8271DFC0  GetRenderState_ColorWriteEnable1              8271DFF8  default 0000000F
+ 55 SetRenderState_ColorWriteEnable2              8271E000  GetRenderState_ColorWriteEnable2              8271E038  default 0000000F
+ 56 SetRenderState_ColorWriteEnable3              8271E040  GetRenderState_ColorWriteEnable3              8271E078  default 0000000F
+ 57 SetRenderState_TessellationMode               8271E808  GetRenderState_TessellationMode               8271E830  default 00000001
+ 58 SetRenderState_MinTessellationLevel           8271E798  GetRenderState_MinTessellationLevel           8271E7C0  default 3F800000
+ 59 SetRenderState_MaxTessellationLevel           8271E7D0  GetRenderState_MaxTessellationLevel           8271E7F8  default 3F800000
+ 60 SetRenderState_Wrap0                          8271E188  GetRenderState_Wrap0                          8271E3E8  default 00000000
+ 61 SetRenderState_Wrap1                          8271E1A8  GetRenderState_Wrap1                          8271E3F8  default 00000000
+ 62 SetRenderState_Wrap2                          8271E1D0  GetRenderState_Wrap2                          8271E408  default 00000000
+ 63 SetRenderState_Wrap3                          8271E1F8  GetRenderState_Wrap3                          8271E418  default 00000000
+ 64 SetRenderState_Wrap4                          8271E220  GetRenderState_Wrap4                          8271E428  default 00000000
+ 65 SetRenderState_Wrap5                          8271E248  GetRenderState_Wrap5                          8271E438  default 00000000
+ 66 SetRenderState_Wrap6                          8271E270  GetRenderState_Wrap6                          8271E448  default 00000000
+ 67 SetRenderState_Wrap7                          8271E298  GetRenderState_Wrap7                          8271E458  default 00000000
+ 68 SetRenderState_Wrap8                          8271E2B8  GetRenderState_Wrap8                          8271E468  default 00000000
+ 69 SetRenderState_Wrap9                          8271E2D8  GetRenderState_Wrap9                          8271E478  default 00000000
+ 70 SetRenderState_Wrap10                         8271E300  GetRenderState_Wrap10                         8271E488  default 00000000
+ 71 SetRenderState_Wrap11                         8271E328  GetRenderState_Wrap11                         8271E498  default 00000000
+ 72 SetRenderState_Wrap12                         8271E350  GetRenderState_Wrap12                         8271E4A8  default 00000000
+ 73 SetRenderState_Wrap13                         8271E378  GetRenderState_Wrap13                         8271E4B8  default 00000000
+ 74 SetRenderState_Wrap14                         8271E3A0  GetRenderState_Wrap14                         8271E4C8  default 00000000
+ 75 SetRenderState_Wrap15                         8271E3C8  GetRenderState_Wrap15                         8271E4D8  default 00000000
+ 76 SetRenderState_ViewportEnable                 8271E4E8  GetRenderState_ViewportEnable                 8271E528  default 00000001
+ 77 SetRenderState_HighPrecisionBlendEnable0      8271E538  GetRenderState_HighPrecisionBlendEnable0      8271E5C8  default 00000000
+ 78 SetRenderState_HighPrecisionBlendEnable1      8271E5D0  GetRenderState_HighPrecisionBlendEnable1      8271E660  default 00000000
+ 79 SetRenderState_HighPrecisionBlendEnable2      8271E668  GetRenderState_HighPrecisionBlendEnable2      8271E6F8  default 00000000
+ 80 SetRenderState_HighPrecisionBlendEnable3      8271E700  GetRenderState_HighPrecisionBlendEnable3      8271E790  default 00000000
+ 81 SetRenderState_HalfPixelOffset                8271E840  GetRenderState_HalfPixelOffset                8271E868  default 00000000
+ 82 SetRenderState_PrimitiveResetEnable           8271E878  GetRenderState_PrimitiveResetEnable           8271E898  default 00000000
+ 83 SetRenderState_PrimitiveResetIndex            8271E8A8  GetRenderState_PrimitiveResetIndex            8271E8C8  default 0000FFFF
+ 84 SetRenderState_AlphaToMaskEnable              8271E8D0  GetRenderState_AlphaToMaskEnable              8271E8F0  default 00000000
+ 85 SetRenderState_AlphaToMaskOffsets             8271E900  GetRenderState_AlphaToMaskOffsets             8271E920  default 00000087
+ 86 SetRenderState_GuardBandX                     8271E928  GetRenderState_GuardBandX                     8271E950  default 40000000
+ 87 SetRenderState_GuardBandY                     8271E958  GetRenderState_GuardBandY                     8271E980  default 40000000
+ 88 SetRenderState_DiscardBandX                   8271E988  GetRenderState_DiscardBandX                   8271E9A8  default 3F800000
+ 89 SetRenderState_DiscardBandY                   8271E9B0  GetRenderState_DiscardBandY                   8271E9D8  default 3F800000
+ 90 SetRenderState_HiStencilEnable                8271EA78  GetRenderState_HiStencilEnable                8271EA98  default 00000000
+ 91 SetRenderState_HiStencilWriteEnable           8271EAA8  GetRenderState_HiStencilWriteEnable           8271EAC8  default 00000000
+ 92 SetRenderState_HiStencilFunc                  8271EAD8  GetRenderState_HiStencilFunc                  8271EAF8  default 00000000
+ 93 SetRenderState_HiStencilRef                   8271EB08  GetRenderState_HiStencilRef                   8271EB20  default 00000000
+ 94 SetRenderState_PresentInterval                8271EB28  GetRenderState_PresentInterval                8271EB30  default 00000000
+ 95 SetRenderState_PresentImmediateThreshold      8271EB38  GetRenderState_PresentImmediateThreshold      8271EB48  default 00000000
+ 96 SetRenderState_HiZEnable                      8271E9E0  GetRenderState_HiZEnable                      8271EA00  default 00000002
+ 97 SetRenderState_HiZWriteEnable                 8271EA10  GetRenderState_HiZWriteEnable                 8271EA68  default 00000002
+ 98 SetRenderState_LastPixel                      8271D908  GetRenderState_LastPixel                      8271D930  default 00000001
+ 99 SetRenderState_LineWidth                      8271D940  GetRenderState_LineWidth                      8271D980  default 3F800000
+100 SetRenderState_Buffer2Frames                  8271D9B0  GetRenderState_Buffer2Frames                  8271D9D0  default 00000001
+S 0 SetSamplerState_AddressU                     8271F2D0  GetSamplerState_AddressU                     8271F308  default 00000000
+S 1 SetSamplerState_AddressV                     8271F320  GetSamplerState_AddressV                     8271F358  default 00000000
+S 2 SetSamplerState_AddressW                     8271F370  GetSamplerState_AddressW                     8271F3A8  default 00000000
+S 3 SetSamplerState_BorderColor                  8271F260  GetSamplerState_BorderColor                  8271F2A8  default 00000000
+S 4 SetSamplerState_MagFilter                    8271ED00  GetSamplerState_MagFilter                    8271EDC8  default 00000000
+S 5 SetSamplerState_MinFilter                    8271EB58  GetSamplerState_MinFilter                    8271EC20  default 00000000
+S 6 SetSamplerState_MipFilter                    8271EEA0  GetSamplerState_MipFilter                    8271EEE0  default 00000000
+S 7 SetSamplerState_MipMapLodBias                8271F0C0  GetSamplerState_MipMapLodBias                8271F120  default 00000002
+S 8 SetSamplerState_MaxMipLevel                  8271F160  GetSamplerState_MaxMipLevel                  8271F1D0  default 00000000
+S 9 SetSamplerState_MaxAnisotropy                8271EFA0  GetSamplerState_MaxAnisotropy                8271F008  default 00000000
+S10 SetSamplerState_MagFilterZ                   8271EE00  GetSamplerState_MagFilterZ                   8271EE90  default 00000001
+S11 SetSamplerState_MinFilterZ                   8271EC58  GetSamplerState_MinFilterZ                   8271ECF0  default 00000000
+S12 SetSamplerState_SeparateZFilterEnable        8271EEF8  GetSamplerState_SeparateZFilterEnable        8271EF90  default 00000000
+S13 SetSamplerState_MinMipLevel                  8271F1E0  GetSamplerState_MinMipLevel                  8271F250  default 00000000
+S14 SetSamplerState_TrilinearThreshold           8271F3C0  GetSamplerState_TrilinearThreshold           8271F400  default 0000000D
+S15 SetSamplerState_AnisotropyBias               8271F018  GetSamplerState_AnisotropyBias               8271F078  default 00000000
+S16 SetSamplerState_HGradientExpBias             8271F418  GetSamplerState_HGradientExpBias             8271F458  default 00000000
+S17 SetSamplerState_VGradientExpBias             8271F470  GetSamplerState_VGradientExpBias             8271F4B0  default 00000000
+S18 SetSamplerState_WhiteBorderColorW            8271F4C8  GetSamplerState_WhiteBorderColorW            8271F508  default 00000000
+S19 SetSamplerState_PointBorderEnable            8271F520  GetSamplerState_PointBorderEnable            8271F568  default 00000000
