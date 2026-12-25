@@ -168,8 +168,8 @@ class Builder:
         self.devkitpro = self.find_devkitpro()
         gcc = os.path.join(self.devkitpro, 'devkitA64', 'bin', 'aarch64-none-elf-g++' + EXE)
         version = subprocess.run([gcc, '-dumpversion'], capture_output=True, text=True).stdout.strip()
-        self.report.line(f'devkitA64 GCC {version}' + ('' if version.startswith('15.') else
-                         ' (beta 1 was built with GCC 15.2; another version is not tested)'))
+        self.report.line(f'devkitA64 GCC {version}' + ('' if version.startswith(('15.', '16.')) else
+                         ' (GCC 16.1 and 15.2 build it; another version is not tested)'))
         free = shutil.disk_usage(ROOT).free
         if free < 15 << 30 and not os.path.isfile(os.path.join(SWITCH, 'jabulaninx.nro')):
             raise Problem(f'The build needs about 15 GB free and this drive has {free >> 30} GB.')
@@ -257,8 +257,9 @@ class Builder:
         self.env['PATH'] = self.bin + os.pathsep + self.env.get('PATH', '')
         # The programs that run on this PC. They hold nothing from the game: the project's CI builds them.
         names = ('rexglue', 'XenosRecomp', 'spirv-cross', 'uam', 'dxc')
-        if not all(os.path.isfile(self.tool(n)) for n in names):
-            pack = GAME.get('host_tools', {}).get('windows' if os.name == 'nt' else sys.platform)
+        pack = GAME.get('host_tools', {}).get('windows' if os.name == 'nt' else sys.platform)
+        if (not all(os.path.isfile(self.tool(n)) for n in names)
+                or pack and self.stamp('host_tools') != pack['sha256']):
             if not pack:
                 raise Problem('There are no ready-made build tools for this system: build them (docs/building.md) '
                               f'and put {", ".join(names)} in out/host_tools.')
@@ -266,6 +267,7 @@ class Builder:
             self.download(pack['url'], archive, pack['sha256'])
             with zipfile.ZipFile(archive) as z:
                 z.extractall(TOOLS)
+            self.stamp('host_tools', pack['sha256'])
         # where the base's build looks for them
         deko = os.path.join(BASE, 'out', 'deko3d_tools')
         dxc = os.path.join(BASE, 'app', 'thirdparty', 'reblue-XenosRecomp', 'thirdparty', 'dxc-bin')

@@ -75,10 +75,12 @@ jobs:
           python -m cmake --build work/xr --target XenosRecomp || exit /b 1
           copy work\xr\XenosRecomp\XenosRecomp.exe dist\ || exit /b 1
           copy work\xr\XenosRecomp\dxcompiler.dll dist\ || exit /b 1
-          python -m cmake -S %BASE%/sdk -B work/rex %FLAGS% -DREXGLUE_ENABLE_TRACY=OFF || exit /b 1
+          rem rexglue.exe and rexruntime.dll pass FILE pointers to each other: they need one C runtime, the shared one
+          python -m cmake -S %BASE%/sdk -B work/rex %FLAGS% -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL -DREXGLUE_ENABLE_TRACY=OFF || exit /b 1
           python -m cmake --build work/rex --target rexglue || exit /b 1
           copy third_party\renut_nx_ultimate_base\sdk\out\win-amd64\rexglue.exe dist\ || exit /b 1
           copy third_party\renut_nx_ultimate_base\sdk\out\win-amd64\*.dll dist\ || exit /b 1
+          for %%f in ("%VCToolsRedistDir%x64\Microsoft.VC143.CRT\msvcp140*.dll" "%VCToolsRedistDir%x64\Microsoft.VC143.CRT\vcruntime140*.dll") do copy "%%f" dist\ || exit /b 1
       - name: They start
         run: |
           cp installer/host_tools_notices.md dist/NOTICES.md
@@ -88,6 +90,8 @@ jobs:
           dist/spirv-cross.exe --help 2>&1 | head -3 || true
           dist/uam.exe --version
           dist/rexglue.exe --help
+          ls dist/msvcp140.dll dist/vcruntime140.dll dist/vcruntime140_1.dll
+          for f in rexglue.exe rexruntime.dll; do objdump -p dist/$f | grep -qi "DLL Name: vcruntime140.dll"; done
           dist/dxc.exe --version
           dist/XenosRecomp.exe
       - uses: actions/upload-artifact@v4
