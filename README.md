@@ -52,21 +52,31 @@ How to read it:
 
 ## Current status
 
-What works on the console:
+This is beta 1, as of December 25, 2026.
 
-- Boot, menus, intro videos, walk-out and matches, with audio.
-- Settings and profile saves, kept between sessions.
-- Handheld and docked play.
-- A second controller, paired from the game's menu, is detected as player 2. A match with two players has not been
-  tested yet.
+**Works on the console**
 
-Not tested yet: a full match from start to finish.
+- Starts reliably (3 of 3 boots in the final check), with menus and intro videos.
+- CPU against CPU matches with audio, in short sessions.
+- Settings are saved and loaded.
+- Handheld mode and dock (the dock was tried by the developer, without measuring it).
+- A second controller, paired from the menu, is detected as player 2.
+- The image is rendered at a fixed 960×540, in handheld and docked.
 
-Known issues:
+**Not verified yet**
 
-- The walk-out runs at about half the match's frame rate, and camera changes can hitch.
-- Rare visual glitches: a stretched triangle or cyan dots for an instant.
-- Loading a match takes a while.
+- A full match from start to finish.
+- Saving a tournament in progress.
+- A match with two controllers.
+
+**Known issues**
+
+- The walk-out runs at about 24 FPS at stock clocks, with occasional audio gaps (less than one per second).
+- For an instant, a stretched triangle or cyan dots can appear.
+- Hitches on scene changes, and long loading times.
+- A controller counted as player 2 gets the game's gamer profile notice and cannot save.
+
+**Next:** beta 2, planned and not started, focused on FPS at stock clocks. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Installation
 

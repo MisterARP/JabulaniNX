@@ -16,8 +16,9 @@
 
 - Installer: web page and local builder.
 - A full match from start to finish on the console.
+- A full build made from this repository alone.
 
-## After it (beta 2)
+## After it (beta 2, planned and not started)
 
 1. FPS, in blocks measured on the console one by one; only what really helps stays. The goal is 60 FPS at stock clocks.
 2. Rare visual glitches (stretched triangle, cyan dots).
