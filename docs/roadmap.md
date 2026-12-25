@@ -16,8 +16,8 @@
 
 - Installer: web page and local builder.
 - A full match from start to finish on the console.
-- A build made with the installer, tried on the console. (The repository alone already gives a complete `.nro`: checked on
-  Linux, without LTO.)
+- A build made with the installer, tried on the console. (It already gives a complete `.nro` on Windows,
+  with LTO, and on Linux without it.)
 
 ## After it (beta 2, planned and not started)
 

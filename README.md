@@ -14,10 +14,8 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > **Status: beta 1 in preparation.** The port runs its menus, walk-outs and matches on a real
 > Switch at stock clocks. There is no public release yet.
 >
-> **The installer is a work in progress: it cannot build the port on Windows yet.** It stops at "Get the build tools",
-> because those tools are still being fixed and tested. The
-> [web page](https://misterarp.github.io/JabulaniNX/) can already check your disc image and copy its data to the
-> microSD card. An `.nro` built by the installer has not been tried on a console yet.
+> **The [installer](https://misterarp.github.io/JabulaniNX/) is a work in progress.** It has made the whole port on one
+> Windows PC, but what it builds has not been tried on a console yet.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -94,7 +92,8 @@ Development*, about 15 GB free plus 7 GB for the game data, and your ISO.
    2. downloads the base this port is built on and applies `patches/`;
    3. gets the build tools (built by this repository's `host-tools` workflow);
    4. translates the game's code to C++ and its 357 shaders for the Switch's GPU;
-   5. compiles `jabulaninx.nro`, which can take hours: you can close it and go on later;
+   5. compiles `jabulaninx.nro`, about 40 minutes on a 12-thread PC and hours on a slower one, with
+      about 9 GB of memory: you can close it and go on later;
    6. leaves a clean folder in `output/switch`, with only the port, its default settings and your disc's files.
 4. Copy `output/switch` to the root of your microSD card.
 
