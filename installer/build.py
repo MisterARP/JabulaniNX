@@ -260,6 +260,9 @@ class Builder:
         pack = GAME.get('host_tools', {}).get('windows' if os.name == 'nt' else sys.platform)
         if (not all(os.path.isfile(self.tool(n)) for n in names)
                 or pack and self.stamp('host_tools') != pack['sha256']):
+            if not pack and os.name == 'nt':
+                raise Problem('The build tools for Windows are not published yet: they are still being tested. '
+                              'See https://github.com/MisterARP/JabulaniNX for the current state.')
             if not pack:
                 raise Problem('There are no ready-made build tools for this system: build them (docs/building.md) '
                               f'and put {", ".join(names)} in out/host_tools.')

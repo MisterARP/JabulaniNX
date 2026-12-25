@@ -3,6 +3,9 @@ name: pages
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['web/**', .github/workflows/pages.yml]
 
 permissions:
   contents: read
@@ -21,6 +24,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -I tools/check_no_game_files.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

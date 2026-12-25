@@ -12,8 +12,12 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 > [!NOTE]
 > **Status: beta 1 in preparation.** The port runs its menus, walk-outs and matches on a real
-> Switch at stock clocks. There is no public release yet: the player installer is still being
-> tested on Windows, and an `.nro` it builds has not been tried on a console yet.
+> Switch at stock clocks. There is no public release yet.
+>
+> **The installer is a work in progress: it cannot build the port on Windows yet.** It stops at "Get the build tools",
+> because those tools are still being fixed and tested. The
+> [web page](https://misterarp.github.io/JabulaniNX/) can already check your disc image and copy its data to the
+> microSD card. An `.nro` built by the installer has not been tried on a console yet.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -96,7 +100,7 @@ Development*, about 15 GB free plus 7 GB for the game data, and your ISO.
 
 Without a browser: `python installer/build.py "path\to\your.iso"`.
 
-The [web page](web/) checks a disc image in the browser and copies its data straight to the microSD card, which can be
+The [web page](https://misterarp.github.io/JabulaniNX/) checks a disc image in the browser and copies its data straight to the microSD card, which can be
 done while the PC builds. It uploads nothing.
 
 ## On the Switch

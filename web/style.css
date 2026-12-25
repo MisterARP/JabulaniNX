@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --bg: light-dark(#f7f8f4, #12170f); --card: light-dark(#fff, #1b2218); --text: light-dark(#1a2116, #e8ede2);
   --soft: light-dark(#586152, #a5b09c); --line: light-dark(#dbe0d3, #323c2c); --accent: light-dark(#1f6b35, #7ccf8e);
-  --on: light-dark(#fff, #0e1a10); --bad: light-dark(#a92b1c, #ff9c8c);
+  --on: light-dark(#fff, #0e1a10); --bad: light-dark(#a92b1c, #ff9c8c); --warn: light-dark(#8a4b00, #ffc067);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, sans-serif; }
@@ -21,6 +21,9 @@ code, kbd, pre { font: .92em ui-monospace, Consolas, monospace; }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 .35em; }
 pre { overflow-x: auto; margin: .6rem 0 0; }
 .note { color: var(--soft); margin: 1.2rem 0 0; }
+.wip { border: 1px solid var(--warn); border-left-width: 6px; border-radius: 10px; padding: 1rem 1.25rem; margin-top: 1.4rem; }
+.wip strong { color: var(--warn); }
+.wip p { margin: .4rem 0 0; }
 .row { display: flex; flex-wrap: wrap; gap: .7rem; margin: .9rem 0; }
 button, .button { font: inherit; font-weight: 600; padding: .6rem 1rem; border-radius: 7px; border: 1px solid var(--accent);
                   background: var(--accent); color: var(--on); cursor: pointer; }
