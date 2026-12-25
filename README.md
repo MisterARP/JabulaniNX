@@ -1,4 +1,4 @@
-<h1 align=center>JabulaniNX</h1>
+<h1 align=center>JabulaniNX 2010</h1>
 
 <p align=center><b>2010 FIFA World Cup South Africa (Xbox 360) as native homebrew for Nintendo Switch.</b></p>
 
