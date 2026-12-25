@@ -12,7 +12,7 @@
 | Videos | The VP6 movies decoded with FFmpeg. |
 | Performance | 54.3 FPS on average in a match at stock clocks (table in the [README](../README.md#tested-clocks-and-average-fps)). |
 
-## Before the public beta
+## Still to verify in beta 1
 
 - Installer: web page and local builder.
 - A full match from start to finish on the console.
