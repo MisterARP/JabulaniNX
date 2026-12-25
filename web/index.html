@@ -17,10 +17,9 @@
 </header>
 
 <aside class="wip" aria-label="Status">
-  <strong>Work in progress: you cannot build the game with this yet.</strong>
-  <p>Checking your copy (step 1) and copying its data to the microSD card (step 3) are ready to try. Building the
-    port on Windows (step 2) is not: it stops at “Get the build tools”, because its Windows tools are still being fixed and tested. The
-    steps below show how it will work.</p>
+  <strong>Work in progress: expect problems.</strong>
+  <p>The builder has made the whole port on one Windows PC. What it builds has not been tried on a Switch yet, and it may
+    run slower than the figures in the README.</p>
 </aside>
 
 <p class="note">Nothing is uploaded: this page works on your files inside your browser. It contains nothing from the game, and
@@ -48,7 +47,9 @@ neither does the download. What you build holds the game, so it is for your cons
     <li><a id="download" href="https://github.com/MisterARP/JabulaniNX/archive/refs/heads/main.zip">Download the builder</a> and
       unzip it in a short path, such as <code>C:\JabulaniNX</code>.</li>
     <li>Double-click <strong>Install JabulaniNX.bat</strong> and give it the same disc image.</li>
-    <li>Wait. It translates the game's code and compiles it, which can take hours. You can stop it and go on later.</li>
+    <li>Wait. It translates the game's code and compiles it, which took about 40 minutes on a 12-thread PC
+      and can take hours on a slower one. You can stop it and go on later. Close other programs: it needs about 9 GB of
+      memory.</li>
   </ol>
   <p>It leaves everything in <code>output\switch</code>. You can copy that folder to the root of your microSD card and skip
     step 3.</p>

@@ -53,5 +53,11 @@
   "base": {
     "repository": "ChanseyIsTheBest/renut_nx_ultimate_base",
     "commit": "14672d476db11053325eb9e36fa16c37fe98e01c"
+  },
+  "host_tools": {
+    "windows": {
+      "url": "https://github.com/MisterARP/JabulaniNX/releases/download/host-tools-1/host-tools-windows.zip",
+      "sha256": "14aef64bc6f9c5024089059a093184169fa2c4f7b30eee559683fb167ee84037"
+    }
   }
 }
