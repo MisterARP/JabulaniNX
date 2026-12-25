@@ -256,7 +256,7 @@ class Builder:
         self.bin = os.path.dirname(self.python)
         self.env['PATH'] = self.bin + os.pathsep + self.env.get('PATH', '')
         # The programs that run on this PC. They hold nothing from the game: the project's CI builds them.
-        names = ('rexglue', 'XenosRecomp', 'spirv-cross', 'uam')
+        names = ('rexglue', 'XenosRecomp', 'spirv-cross', 'uam', 'dxc')
         if not all(os.path.isfile(self.tool(n)) for n in names):
             pack = GAME.get('host_tools', {}).get('windows' if os.name == 'nt' else sys.platform)
             if not pack:
@@ -266,11 +266,21 @@ class Builder:
             self.download(pack['url'], archive, pack['sha256'])
             with zipfile.ZipFile(archive) as z:
                 z.extractall(TOOLS)
-        for name, folder in (('spirv-cross', 'spirv-cross-build'), ('uam', 'uam-build')):  # where the base looks
-            dest = os.path.join(BASE, 'out', 'deko3d_tools', folder, name + EXE)
-            if not os.path.isfile(dest) or digest(dest) != digest(self.tool(name)):
+        # where the base's build looks for them
+        deko = os.path.join(BASE, 'out', 'deko3d_tools')
+        dxc = os.path.join(BASE, 'app', 'thirdparty', 'reblue-XenosRecomp', 'thirdparty', 'dxc-bin')
+        places = {self.tool('spirv-cross'): os.path.join(deko, 'spirv-cross-build', 'spirv-cross' + EXE),
+                  self.tool('uam'): os.path.join(deko, 'uam-build', 'uam' + EXE)}
+        if os.name == 'nt':
+            places[self.tool('dxc')] = os.path.join(dxc, 'bin', 'x64', 'dxc.exe')
+            places[os.path.join(TOOLS, 'dxcompiler.dll')] = os.path.join(dxc, 'bin', 'x64', 'dxcompiler.dll')
+        else:
+            places[self.tool('dxc')] = os.path.join(dxc, 'bin', 'x64', 'dxc-linux')
+            places[os.path.join(TOOLS, 'libdxcompiler.so')] = os.path.join(dxc, 'lib', 'x64', 'libdxcompiler.so')
+        for source, dest in places.items():
+            if not os.path.isfile(dest) or digest(dest) != digest(source):
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
-                shutil.copy2(self.tool(name), dest)
+                shutil.copy2(source, dest)
 
     def codegen(self):
         config = os.path.join(ROOT, 'config', 'codegen')
