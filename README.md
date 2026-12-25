@@ -12,7 +12,8 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 > [!NOTE]
 > **Status: beta 1 in preparation.** The port runs its menus, walk-outs and matches on a real
-> Switch at stock clocks. The player installer is being finished and there is no public release yet.
+> Switch at stock clocks. There is no public release yet: the player installer is being finished, and a full build made
+> from this repository alone has not been verified yet.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
