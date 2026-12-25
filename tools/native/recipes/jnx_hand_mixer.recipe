@@ -1,6 +1,6 @@
 # JabulaniNX recipe 1: see tools/native/recipe.py
 base c8d868a0fc12f34a313adc338c519dedfce4deb8d49b5b5e27362f5bf66e597f
-final 7658a8810d3d62898125ae35c25d74f1e044ee172ec581a3e622dd1045ca3279
+final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 @ 0 1 98
 +// JabulaniNX (2026-12-19, NRO big5): sub_82F97B98, the EA mixer's per-voice DSP (RwAudioCore Dac; log 059: 22.5 % of
 +// that thread, which runs at 86-98 % of a core in a match), as a hand version: every register, the 64 vector
@@ -42,7 +42,7 @@ final 7658a8810d3d62898125ae35c25d74f1e044ee172ec581a3e622dd1045ca3279
 +  } tab[16];
 +  double poly[4];
 +};
-+extern "C" const JnxLog2fData __log2f_data;
++extern "C" const JnxLog2fData __log2f_data __asm__("__log2f_data");  // named: GCC without LTO can mangle it here
 +inline float JnxLog2f(float x) {
 +  uint32_t ix;
 +  std::memcpy(&ix, &x, 4);
