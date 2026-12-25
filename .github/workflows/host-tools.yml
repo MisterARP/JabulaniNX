@@ -101,6 +101,7 @@ jobs:
       # Players get them from a release, whose address and hash are in installer/game.json. It stays a draft, which only
       # the repository's owners see, until someone publishes it, and is never replaced.
       - name: Draft release
+        if: github.event_name == 'workflow_dispatch' # only when the owner starts it by hand
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
