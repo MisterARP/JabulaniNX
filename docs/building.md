@@ -22,7 +22,7 @@ Each step is skipped when its result is up to date. The output of every command 
 ## Requirements
 
 - Python 3.10+ and [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. Beta 1 was
-  built with devkitA64's GCC 15.2.0.
+  built with devkitA64's GCC 16.1.0; 15.2.0 also builds it.
 - `--no-lto` needs much less memory at the end of the build, and the game runs slower.
 
 ## Host tools
