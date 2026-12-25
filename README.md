@@ -11,11 +11,10 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > you build from it is for your console only: do not share it.
 
 > [!NOTE]
-> **Status: beta 1 in preparation.** The port runs its menus, walk-outs and matches on a real
-> Switch at stock clocks. There is no public release yet.
->
-> **The [installer](https://misterarp.github.io/JabulaniNX/) is a work in progress.** It has made the whole port on one
-> Windows PC, but what it builds has not been tried on a console yet.
+> **Beta 1 is out.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
+> image and explains how to build the port on your PC. The game runs its menus, walk-outs and matches on a real Switch
+> at stock clocks. Not verified yet: a `.nro` made by the installer has not been run on a console, so its FPS may
+> differ from the table below, and no full match has been tested. See [the current status](#current-status).
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -67,6 +66,8 @@ This is beta 1, as of December 25, 2026.
 
 **Not verified yet**
 
+- A `.nro` made by the installer, on a console. The console results here come from the developer's own build of the same
+  source, which also uses a performance profile (PGO); yours may run slower.
 - A full match from start to finish.
 - Saving a tournament in progress.
 - A match with two controllers.
@@ -99,8 +100,8 @@ Development*, about 15 GB free plus 7 GB for the game data, and your ISO.
 
 Without a browser: `python installer/build.py "path\to\your.iso"`.
 
-The [web page](https://misterarp.github.io/JabulaniNX/) checks a disc image in the browser and copies its data straight to the microSD card, which can be
-done while the PC builds. It uploads nothing.
+The [web page](https://misterarp.github.io/JabulaniNX/) checks a disc image in the browser and copies its data straight
+to the microSD card, which can be done while the PC builds. It uploads nothing.
 
 ## On the Switch
 
