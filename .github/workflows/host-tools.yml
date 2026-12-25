@@ -18,7 +18,9 @@ permissions:
 env:
   BASE: third_party/renut_nx_ultimate_base
   SPIRV_CROSS: 22b22f5685d868828be01c9ac00c31902e60afd9 # the commit beta 1's shader tools were checked with
-  DXC_URL: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505/dxc_2025_05_24.zip
+  # the version beta 1's shaders were translated with: another one gives other (working) shader code
+  DXC_URL: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip
+  DXC_SHA256: ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
 
 jobs:
   windows:
@@ -54,8 +56,8 @@ jobs:
       - name: DirectX Shader Compiler
         run: |
           curl -sSfL -o work/dxc.zip "$DXC_URL"
-          sha256sum work/dxc.zip
-          unzip -q work/dxc.zip -d work/dxc
+          echo "$DXC_SHA256  work/dxc.zip" | sha256sum -c
+          python -m zipfile -e work/dxc.zip work/dxc
           bin="$BASE/app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin"
           mkdir -p "$bin/bin/x64" "$bin/lib/x64"
           cp work/dxc/bin/x64/*.dll work/dxc/bin/x64/dxc.exe "$bin/bin/x64/"
@@ -78,7 +80,7 @@ jobs:
       - name: They start
         run: |
           cp installer/host_tools_notices.md dist/NOTICES.md
-          cp work/dxc/LICENSE* dist/ || true
+          cp work/dxc/LICEN* dist/
           ls -la dist
           dist/spirv-cross.exe --help 2>&1 | head -3 || true
           dist/uam.exe --version
