@@ -13,9 +13,10 @@ on:
       - installer/lib/patches.py
 
 permissions:
-  contents: read
+  contents: write # for the draft release
 
 env:
+  RELEASE: host-tools-1 # raise it to change the tools once this one is published
   BASE: third_party/renut_nx_ultimate_base
   SPIRV_CROSS: 22b22f5685d868828be01c9ac00c31902e60afd9 # the commit beta 1's shader tools were checked with
   # the version beta 1's shaders were translated with: another one gives other (working) shader code
@@ -93,3 +94,21 @@ jobs:
         with:
           name: host-tools-windows
           path: dist
+      # Players get them from a release, whose address and hash are in installer/game.json. It stays a draft, which only
+      # the repository's owners see, until someone publishes it; a published one is never replaced.
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && python -m zipfile -c ../host-tools-windows.zip *)
+          sha256sum host-tools-windows.zip
+          state=$(gh release view "$RELEASE" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = none ]; then
+            gh release create "$RELEASE" host-tools-windows.zip --draft --latest=false --target "$GITHUB_SHA" \
+              --title "Build tools for the installer" \
+              --notes "Programs that the JabulaniNX installer downloads and runs on your PC. They hold nothing from the game. You don't need to download them yourself."
+          elif [ "$state" = true ]; then
+            gh release upload "$RELEASE" host-tools-windows.zip --clobber
+          else
+            echo "$RELEASE is already published: not replaced"
+          fi
