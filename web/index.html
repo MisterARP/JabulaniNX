@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Checks your own disc image and prepares the microSD card for JabulaniNX, a native Switch port you build on your PC.">
+<title>JabulaniNX installer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>JabulaniNX</h1>
+  <p>2010 FIFA World Cup South Africa (Xbox 360), rebuilt as a native Nintendo Switch game from <strong>your own disc</strong>.</p>
+</header>
+
+<aside class="wip" aria-label="Status">
+  <strong>Work in progress: you cannot build the game with this yet.</strong>
+  <p>Checking your copy (step 1) and copying its data to the microSD card (step 3) are ready to try. Building the
+    port on Windows (step 2) is not: it stops at “Get the build tools”, because its Windows tools are still being fixed and tested. The
+    steps below show how it will work.</p>
+</aside>
+
+<p class="note">Nothing is uploaded: this page works on your files inside your browser. It contains nothing from the game, and
+neither does the download. What you build holds the game, so it is for your console only.</p>
+
+<section aria-labelledby="h1">
+  <h2 id="h1"><span>1</span>Check your copy</h2>
+  <p>Choose your disc image. The port needs the edition with English and French, Title ID <code>454108E4</code>.</p>
+  <div class="row">
+    <label class="button" for="iso">Choose the ISO</label>
+    <input id="iso" type="file" accept=".iso,.xiso">
+    <button id="folder" type="button" class="quiet" hidden>I have it extracted</button>
+  </div>
+  <p id="check" class="result" role="status"></p>
+</section>
+
+<section aria-labelledby="h2">
+  <h2 id="h2"><span>2</span>Build it on your PC</h2>
+  <p>You need Windows 10 or 11, about 15 GB free plus 7 GB for the game data, and:</p>
+  <ul>
+    <li><a href="https://www.python.org/downloads/windows/">Python</a> 3.10 or newer, with “Add python.exe to PATH” ticked.</li>
+    <li><a href="https://github.com/devkitPro/installer/releases/latest">devkitPro</a>, with “Switch Development”.</li>
+  </ul>
+  <ol>
+    <li><a id="download" href="https://github.com/MisterARP/JabulaniNX/archive/refs/heads/main.zip">Download the builder</a> and
+      unzip it in a short path, such as <code>C:\JabulaniNX</code>.</li>
+    <li>Double-click <strong>Install JabulaniNX.bat</strong> and give it the same disc image.</li>
+    <li>Wait. It translates the game's code and compiles it, which can take hours. You can stop it and go on later.</li>
+  </ol>
+  <p>It leaves everything in <code>output\switch</code>. You can copy that folder to the root of your microSD card and skip
+    step 3.</p>
+</section>
+
+<section aria-labelledby="h3">
+  <h2 id="h3"><span>3</span>Prepare the microSD card</h2>
+  <div id="sd-yes" hidden>
+    <p>Choose the root of the card, then copy the game data of step 1 to it. It can run while your PC builds. Add the built
+      files once they are ready.</p>
+    <div class="row">
+      <button id="card" type="button">Choose the card</button>
+      <button id="data" type="button" disabled>Copy the game data</button>
+      <button id="built" type="button" class="quiet" disabled>Add the files I built</button>
+    </div>
+    <progress id="bar" max="1" value="0" hidden aria-label="Copy progress"></progress>
+    <p id="copy" class="result" role="status"></p>
+  </div>
+  <p id="sd-no" hidden>This browser cannot write to a card. Use Chrome or Edge on a computer, or copy the folder from step 2 by
+    hand.</p>
+  <details>
+    <summary>What the card should hold</summary>
+<pre>switch/jabulaninx/
+  jabulaninx.nro       you build it
+  jabulaninx.toml      settings
+  deko3d_shaders.bin   you build it
+  game_root/           the files of your disc</pre>
+  </details>
+</section>
+
+<section aria-labelledby="h4">
+  <h2 id="h4"><span>4</span>Play</h2>
+  <p>You need a Switch with Atmosphère. Open hbmenu in application mode (hold <kbd>R</kbd> while you start any installed
+    game) and choose the port. It does not run from the Album: there is not enough memory.</p>
+  <p>Clocks, measured FPS and known issues are in the
+    <a href="https://github.com/MisterARP/JabulaniNX#tested-clocks-and-average-fps">project's README</a>.</p>
+</section>
+
+<footer>Unofficial fan project, not affiliated with Electronic Arts, FIFA, Microsoft or Nintendo.
+  <a href="https://github.com/MisterARP/JabulaniNX">Source code</a>, GPL-3.0.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

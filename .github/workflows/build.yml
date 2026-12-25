@@ -16,7 +16,9 @@ jobs:
       - name: No game files or recompiled code
         run: python3 -I tools/check_no_game_files.py
       - name: Python sources compile
-        run: python3 -m compileall -q tools
+        run: python3 -m compileall -q tools installer
+      - name: Installer tests
+        run: python3 installer/test_installer.py
       - name: The patches apply to the base
         run: |
           git submodule update --init --depth 1 third_party/renut_nx_ultimate_base

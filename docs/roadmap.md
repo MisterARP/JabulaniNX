@@ -16,7 +16,8 @@
 
 - Installer: web page and local builder.
 - A full match from start to finish on the console.
-- A full build made from this repository alone.
+- A build made with the installer, tried on the console. (The repository alone already gives a complete `.nro`: checked on
+  Linux, without LTO.)
 
 ## After it (beta 2, planned and not started)
 
