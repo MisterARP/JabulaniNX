@@ -1,0 +1,17 @@
+# JabulaniNX big7b (2026-12-23): the register diet (non_volatile_as_local) on an allowlist only: r14-r31, f14-f31 and
+# v14-v31 in C++ locals in these functions, no __savegprlr / __restgprlr traffic; every other function as generated
+# without it (non_volatile_as_local_only, the SDK's config.cpp). The hot match functions of big6's profile (Main,
+# RenderThread, Job Managers) that pass the strict filter (no share_registers mark, no read of a caller's
+# non-volatile, no setjmp / longjmp, no stack back-chain read, called only by bl / bctrl / a tail branch to their
+# start) and whose A57 code does not grow. Only for manifest jnx_manifest_only.toml (out/gen_only).
+non_volatile_as_local = true
+non_volatile_as_local_keep = ["v64-v127"]
+# Recount with this codegen (2026-12-23, the A57 .s at -O3): left out 0x8271A290 (+1.0 % instructions, -12 % memory
+# accesses) and 0x827046B0 (+5.7 %), which grow, and 0x82E7FCB0, 0x82E7DA20, 0x8325A5E8, which come out the same.
+# big7b (2026-12-23): only the nine the ABI harness passed (equal, or lr alone differs: no code reads lr after calling
+# them). Left out, untested: 0x8383EA00, 0x83607CB0, 0x8383F8A0, 0x82F1A460, 0x826FCF50, 0x82FFBBE0 (the harness's random
+# inputs crash or loop in the originals too) and 0x82E9B4F0, 0x8285A778, 0x827079F8 (system calls).
+non_volatile_as_local_only = [
+  0x82763750, 0x82F20FD0, 0x82E7D718, 0x82894378, 0x8325A6D0,
+  0x82E7E320, 0x836A6958, 0x82E80480, 0x8284A598,
+]

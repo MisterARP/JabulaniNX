@@ -1,50 +1,53 @@
 # Building
 
+The player installer will run all of this on its own. These are the steps it follows, for developers.
+
 ## Requirements
 
-**PC (test bench, Windows)**
-- CMake ≥ 3.25, Ninja, LLVM clang
-- Visual Studio Build Tools (Windows SDK and MSVC libraries, which clang uses on Windows)
-- Python 3.10+
-- Vulkan SDK (for the base's PC runtime)
+- Your own copy of the supported disc (see the [README](../README.md#supported-edition)).
+- [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. Beta 1 was built with
+  devkitA64's GCC 15.2.0.
+- Host tools: CMake 3.25+, Ninja and clang (on Linux, clang 20 with libstdc++ 14; clang 18 with libstdc++ 13 fails).
+- Python 3.14 (`compression.zstd`) with `xxhash`, and `zstd` on the `PATH`.
+- DirectX Shader Compiler, in the base's `app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin`.
 
-**Switch**
-- [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` (devkitA64, libnx, switch-tools) and `deko3d`
-- The `DEVKITPRO` environment variable (the Windows installer sets it; under MSYS2 it is usually `/opt/devkitpro`)
+## Steps
 
-## Submodules
+1. **Base.** Check out the submodule and apply this port's changes. Some files have CRLF line ends, hence the option:
 
-```sh
-git submodule update --init third_party/renut_nx_ultimate_base third_party/devkitnx
-```
+   ```sh
+   git submodule update --init third_party/renut_nx_ultimate_base
+   cd third_party/renut_nx_ultimate_base
+   git apply --ignore-whitespace ../../patches/renut_base/*.patch
+   ```
 
-`reference/*` and `third_party/ffmpeg` are not fetched by default (`update = none`).
+2. **Game.** Extract the disc into `game/` (`tools/extract_iso.ps1`) and check it: `python -I tools/xex_check.py game`.
 
-## PC
+3. **Host tools.** Build `rexglue` (the code generator) from the base's `sdk/`, and `XenosRecomp`, SPIRV-Cross and
+   `uam` from the base (`tools/deko3d_build_tools.sh` there).
 
-```sh
-cmake --preset pc-debug
-cmake --build --preset pc-debug
-./build/pc-debug/jabulaninx
-```
+4. **Code generation.** From `config/codegen`: `rexglue codegen jabulani_manifest.toml`. It takes under a minute and
+   writes `generated/launcher` and `generated/fifadll`. The build then recreates the hand-optimised functions from that
+   output (`tools/native/hand_sources.py`).
 
-Useful options: `-DJNX_GAME_DIR="D:/path/to/extracted/game"`.
+5. **Shaders.** `tools/renut_port/fifa_shader_dump.py --game game --out out/renut_shader_dump` extracts the game's 357
+   shaders. `tools/renut_port/switch_shaders.sh` translates them for deko3d, and `switch_dksh_cache.sh` compiles the
+   variants of the pipelines in `config/shaders/pipeline_list.bin.xz` into `deko3d_shaders.bin`. The list holds only
+   shader hashes and render states.
 
-## Switch
+6. **NRO.** Configure with the base's `tools/switch/cmake/switch-devkitA64.cmake` and
 
-```sh
-cmake --preset switch-release
-cmake --build --preset switch-release
-# Output: build/switch-release/jabulaninx.nro
-```
+   ```text
+   -DJNX_RENUT_RENDERER=ON -DREXGLUE_SWITCH_NVK=OFF -DREX_SWITCH_OPUS=OFF -DREXGLUE_SWITCH_LINK_MODULES=ON
+   -DJNX_RECOMP_DEBUG_INFO=none -DJNX_SWITCH_LTO=ON
+   ```
 
-Without devkitPro installed, with Docker:
+   A full build takes a long time and a lot of memory: the game DLL alone is over 650 generated files.
 
-```sh
-docker run --rm -v "$PWD:/src" -w /src devkitpro/devkita64 \
-  bash -c "cmake --preset switch-release && cmake --build --preset switch-release"
-```
+`generated/`, `game/`, `out/` and `.nro` files contain the game. They are in `.gitignore`: never publish them.
 
-## Code generation
+## Profile-guided optimisation
 
-Recompiled code goes to `generated/` (ignored). The flow is the base's (`third_party/renut_nx_ultimate_base/docs/building.md`) with the manifest in `config/codegen/jabulani_manifest.toml`. It is wired into CMake in milestone 2 with `-DJNX_USE_RENUT_BASE=ON`.
+Beta 1 was built with a profile recorded on the console (`-DJNX_PGO=generate`, then `tools/pgo/pgo_merge.py` and
+`-DJNX_PGO=use`). A profile only fits sources built at the same path, so it is not published. A build without it works,
+but is expected to be slower than the README's figures.

@@ -1,0 +1,684 @@
+diff --git a/sdk/src/audio/switch/switch_audio_system.cpp b/sdk/src/audio/switch/switch_audio_system.cpp
+index 6d59e28c..813a63a7 100644
+--- a/sdk/src/audio/switch/switch_audio_system.cpp
++++ b/sdk/src/audio/switch/switch_audio_system.cpp
+@@ -12,6 +12,7 @@
+ #include <array>
+ #include <atomic>
+ #include <cmath>
++#include <cstdint>
+ #include <cstdlib>
+ #include <cstring>
+ #include <malloc.h>
+@@ -33,7 +34,7 @@ extern "C" void RexSwitchSampleCoreIdle(void);
+ extern "C" void RexSwitchPerfAdd(unsigned id, u64 value);
+ extern "C" void RexSwitchPerfMax(unsigned id, u64 value);
+ extern "C" bool RexSwitchPerfAddOn(void);  // port 542: switch_perf.cpp, whether the counters are read by a report
+-
++namespace rex::audio::nx { void RefillNoteRequested(); void RefillNoteDelivered(); bool RefillTick(size_t queued); }  // audio_queue_refill (end of file)
+ REXCVAR_DEFINE_BOOL(audio_mute, false, "Audio", "Mute audio output");
+ // Port 933 (mua2-nx d16a208d, 2026-12-15, the user: "volume in this port is low ... it's just low across the board"): a gain on the
+ // whole mix, with a soft limit above audio_output_knee so peaks the gain lifts over full scale round off instead of
+@@ -149,7 +150,7 @@ void SwitchAudioDriver::SubmitFrame(uint32_t frame_ptr) {
+   }
+   std::memcpy(output_frame, input_frame, kFrameSamples * sizeof(float));
+   std::lock_guard<std::mutex> guard(frames_mutex_);
+-  frames_queued_.push(output_frame);
++  frames_queued_.push(output_frame); RefillNoteDelivered();
+ }
+ 
+ bool SwitchAudioDriver::MixFrameInto(float* stereo_out, const StereoFold& fold, float gain,
+@@ -210,7 +211,7 @@ bool SwitchAudioDriver::DropOldestFrame() {
+ 
+ void SwitchAudioDriver::RequestFrame() {
+   // The semaphore has a maximum: if the game does not serve the requests, the excess ones are lost.
+-  semaphore_->Release(1, nullptr);
++  if (semaphore_->Release(1, nullptr)) RefillNoteRequested();  // audio_queue_refill: requests not lost to the maximum
+ }
+ 
+ /* --- system ------------------------------------------------------------------ */
+@@ -550,6 +551,25 @@ void SwitchAudioSystem::PumpTick() {
+     // blur-nx (2026-11-13, M-43): a tick asks for frames_per_tick frames (two every 10.7 ms with
+     // audio_switch_pump_pairs), each with the one-frame rule below; those asked this tick are not queued yet.
+     const size_t queued_at_tick = driver->QueuedFrames();
++    {
++      // jabulaninx (2026-12-22): the queue's level at the pump's ticks, min/mean every 1875 ticks (10 s), to size how
++      // long the game's side may be late before audout runs dry (jnx_audio_pull_wait_us).
++      static size_t level_min = SIZE_MAX, level_max = 0;
++      static uint64_t level_sum = 0, level_n = 0, level_low = 0;
++      level_min = std::min(level_min, queued_at_tick);
++      level_max = std::max(level_max, queued_at_tick);
++      level_sum += queued_at_tick;
++      if (queued_at_tick < kMinQueuedFrames) ++level_low;
++      if (++level_n == 1875) {
++        REXLOG_INFO("[audio queue] 10 s of pump ticks: game frames queued for audout min {} mean {:.1f} max {} "
++                    "(target {}; {} ticks under {})",
++                    level_min, double(level_sum) / double(level_n), level_max, output_->frames_in_queue, level_low,
++                    kMinQueuedFrames);
++        level_min = SIZE_MAX;
++        level_max = 0;
++        level_sum = level_n = level_low = 0;
++      }
++    }
+     for (uint32_t k = 0; k < output_->frames_per_tick; ++k) {
+       const size_t queued = queued_at_tick + k;
+       if (queued <= output_->frames_in_queue) {
+@@ -566,7 +586,7 @@ void SwitchAudioSystem::PumpTick() {
+     }
+     if (queued_at_tick < kMinQueuedFrames) {
+       driver->RequestFrame();  // the queue has emptied: one more to catch up
+-    }
++    } if (RefillTick(queued_at_tick)) driver->RequestFrame();  // audio_queue_refill (off: never)
+   }
+ }
+ 
+@@ -620,3 +640,70 @@ void SwitchAudioSystem::OutputThreadMain() {
+ }
+ 
+ }  // namespace rex::audio::nx
++// jabulaninx (2026-12-23, big8; after big7_W1_2: the queue fell from its 7-11 cycle to 3-7 after a 39 ms stall of the
++// game's mixer and stayed there, a hair from running dry): audio_queue_refill. The pump asks for exactly the frames
++// audout consumes (one a tick while the queue is at or under frames_in_queue, which is a ceiling, not a target), so
++// nothing brings back the frames a stall cost. Here, once the queue's highest level over the last 8 ticks has stayed at
++// 8 or less for 94 ticks (0.5 s; its usual cycle peaks at 10-11), one extra frame is asked for, at most every 8 ticks,
++// and only when every request made is served but this tick's own (none pending) and the title says it has two blocks
++// or more already mixed and waiting (the probe the title registers, rex::audio::SetAudioRefillProbe: without it, never), so the extra one is taken
++// from mixed audio, never silence, and one block stays in reserve. It stops as soon as the peak is back at 9: the queue
++// is never brought above its usual level, so no latency is added over the usual. Off: RefillTick returns at once.
++REXCVAR_DEFINE_BOOL(audio_queue_refill, false, "Audio",
++                    "Switch: after a stall left audout's queue below its usual level, ask the game for an extra frame "
++                    "now and then, only when its mixer has two blocks or more ready, until the usual level is back "
++                    "(never above it; false = the pump's one frame a tick only)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++namespace rex::audio { bool (*AudioRefillProbe())(); }  // xma_decoder.cpp: the title's probe, registered by it
++namespace rex::audio::nx {
++namespace {
++std::atomic<uint64_t> g_refill_requested{0}, g_refill_delivered{0};
++}  // namespace
++void RefillNoteRequested() { g_refill_requested.fetch_add(1, std::memory_order_relaxed); }
++void RefillNoteDelivered() { g_refill_delivered.fetch_add(1, std::memory_order_relaxed); }
++// On the output thread only (PumpTick), after the tick's own requests.
++bool RefillTick(size_t queued) {
++  static const bool on = REXCVAR_GET(audio_queue_refill);
++  if (!on) return false;
++  constexpr uint32_t kWindow = 8, kLowPeak = 8, kConfirmTicks = 94, kEvery = 8;
++  static std::array<size_t, kWindow> ring{};
++  static uint32_t pos = 0, low_ticks = 0, since_extra = kEvery, ticks = 0;
++  static uint64_t extras = 0, deficit_ticks = 0, skip_pending = 0, skip_ready = 0, peak_sum = 0;
++  ring[pos] = queued;
++  pos = (pos + 1) % kWindow;
++  size_t peak = 0;
++  for (size_t v : ring) peak = std::max(peak, v);
++  peak_sum += peak;
++  if (since_extra < kEvery) ++since_extra;
++  bool fire = false;
++  if (peak <= kLowPeak) {
++    ++deficit_ticks;
++    if (low_ticks < kConfirmTicks) ++low_ticks;
++    if (low_ticks >= kConfirmTicks && since_extra >= kEvery) {
++      const uint64_t req = g_refill_requested.load(std::memory_order_relaxed);
++      const uint64_t got = g_refill_delivered.load(std::memory_order_relaxed);
++      if (req > got + 1) {
++        ++skip_pending;  // a request still unserved besides this tick's: not now
++      } else if (bool (*const ready)() = rex::audio::AudioRefillProbe(); !ready || !ready()) {
++        ++skip_ready;    // no probe registered (no lookahead), or fewer than two mixed blocks ready: not now
++      } else {
++        fire = true;
++        since_extra = 0;
++        ++extras;
++      }
++    }
++  } else {
++    low_ticks = 0;
++  }
++  if (++ticks == 1875) {
++    if (extras || deficit_ticks) {
++      REXLOG_INFO("[audio refill] 10 s: {} extra frames asked for; {} ticks with the queue's 8-tick peak at {} or less; "
++                  "not asked: {} with a request pending, {} with under two mixed blocks ready; mean peak {:.1f}",
++                  extras, deficit_ticks, kLowPeak, skip_pending, skip_ready, double(peak_sum) / double(ticks));
++    }
++    ticks = 0;
++    extras = deficit_ticks = skip_pending = skip_ready = peak_sum = 0;
++  }
++  return fire;
++}
++}  // namespace rex::audio::nx
+diff --git a/sdk/src/audio/xma_context.cpp b/sdk/src/audio/xma_context.cpp
+index a7aadcc4..5763f294 100644
+--- a/sdk/src/audio/xma_context.cpp
++++ b/sdk/src/audio/xma_context.cpp
+@@ -1379,10 +1379,10 @@ int XmaContext::Setup(uint32_t id, memory::Memory* memory, uint32_t guest_ptr) {
+  * without subframes, 2 no input, 3 no progress, 4 error). Contexts that never sound again (end of a
+  * sound) write nothing. It does not change anything that is decoded. At most 200 lines per run.
+  */
+-void XmaContext::NoteProduction(bool produced, uint8_t reason, const XMA_CONTEXT_DATA& data) {
++void NoteStarvedPass(); void XmaContext::NoteProduction(bool produced, uint8_t reason, const XMA_CONTEXT_DATA& data) {
+   static std::atomic<uint32_t> lines{0};
+   // blur-nx (2026-11-13, M-37): the clock only where a silence starts or ends (it was read every pass).
+-  if (!produced) {
++  if (!produced) { if (reason == 2) NoteStarvedPass();  // JabulaniNX 2026-12-23: the late-turn counter
+     if (!in_silence_) {
+       in_silence_ = true;
+       silence_from_ = std::chrono::steady_clock::now();
+@@ -2588,3 +2588,14 @@ void XmaContext::ConvertFrame(const uint8_t** samples, bool is_two_channel,
+ }
+ 
+ }  // namespace rex::audio
++
++// JabulaniNX (2026-12-23): the decode passes that ended with no input left and nothing produced (reason 2 above: a
++// stream the game has not refilled in time, or a sound at its end), for JabulaniNX's late-turn counter (its
++// [audio late turns] line): one relaxed add on such a pass only.
++namespace rex::audio {
++namespace {
++std::atomic<uint64_t> g_starved_passes{0};
++}  // namespace
++void NoteStarvedPass() { g_starved_passes.fetch_add(1, std::memory_order_relaxed); }
++uint64_t XmaStarvedPasses() { return g_starved_passes.load(std::memory_order_relaxed); }
++}  // namespace rex::audio
+diff --git a/sdk/src/audio/xma_decoder.cpp b/sdk/src/audio/xma_decoder.cpp
+index 3f8b1249..caf4a12d 100644
+--- a/sdk/src/audio/xma_decoder.cpp
++++ b/sdk/src/audio/xma_decoder.cpp
+@@ -341,7 +341,7 @@ void ReportXma() {
+       !g_measurement_xma_report.last_ms.compare_exchange_strong(last, now, std::memory_order_acq_rel)) {
+     return;
+   }
+-  const uint64_t kicks = g_measurement_xma.kicks.exchange(0, std::memory_order_relaxed);
++  const uint64_t kicks = g_measurement_xma.kicks.exchange(0, std::memory_order_relaxed); void XmaNoteKicksTaken(uint64_t) noexcept; XmaNoteKicksTaken(kicks);  // JabulaniNX: XmaKicks stays monotonic
+   const uint64_t kick_contexts = g_measurement_xma.kick_contexts.exchange(0, std::memory_order_relaxed);
+   const uint64_t kick_ns = g_measurement_xma.kick_ns.exchange(0, std::memory_order_relaxed);
+   const uint64_t kick_max = g_measurement_xma.kick_max_ns.exchange(0, std::memory_order_relaxed);
+@@ -770,3 +770,24 @@ void XmaDecoder::Resume() {
+ }
+ 
+ }  // namespace rex::audio
++
++// JabulaniNX (2026-12-23): the kicks so far (the counter the [xma] report reads), for JabulaniNX's late-turn counter.
++namespace rex::audio {
++// (2026-12-23, after big8_pgogen: the [xma] report above takes the count back to 0 every 10 s, so a reader that subtracts got a negative difference: the kicks taken are added back here) the kicks since the start.
++namespace {  // the same unnamed namespace as the report's (its block-scope declaration names this one)
++std::atomic<uint64_t> g_xma_kicks_taken{0};
++void XmaNoteKicksTaken(uint64_t kicks) noexcept { g_xma_kicks_taken.fetch_add(kicks, std::memory_order_relaxed); }
++}  // namespace
++uint64_t XmaKicks() {
++  const uint64_t taken = g_xma_kicks_taken.load(std::memory_order_relaxed);
++  return taken + g_measurement_xma.kicks.load(std::memory_order_relaxed);
++}
++}  // namespace rex::audio
++// JabulaniNX (2026-12-23, big8 final): the title's readiness probe for the Switch output's audio_queue_refill
++// (switch_audio_system.cpp), registered by the title (jnx_audio_client.cpp). A weak symbol did not work: the title's
++// module is linked in part first and its unreferenced functions dropped, so the weak reference came out null.
++namespace rex::audio {
++std::atomic<bool (*)()> g_audio_refill_probe{nullptr};
++void SetAudioRefillProbe(bool (*probe)()) { g_audio_refill_probe.store(probe, std::memory_order_release); }
++bool (*AudioRefillProbe())() { return g_audio_refill_probe.load(std::memory_order_acquire); }
++}  // namespace rex::audio
+diff --git a/sdk/src/core/guest_memory_switch.cpp b/sdk/src/core/guest_memory_switch.cpp
+index 03b866bb..7d3a01d9 100644
+--- a/sdk/src/core/guest_memory_switch.cpp
++++ b/sdk/src/core/guest_memory_switch.cpp
+@@ -35,6 +35,34 @@ std::atomic<uint64_t> g_block_retries{0};
+ constexpr size_t AlignDown(size_t v, size_t a) { return v & ~(a - 1); }
+ constexpr size_t AlignUp(size_t v, size_t a) { return (v + a - 1) & ~(a - 1); }
+ 
++/*
++ * JabulaniNX (2026-12-19, from torchlight-nx's nfsmw-sdk.patch): the commit grid of guest physical memory. The
++ * 0xE0000000 view reaches physical memory 4 KB further on (a 360 quirk: mapping offset 0x100001000), so a chunk
++ * committed on a 2 MB boundary of the mapping sits 4 KB off a 2 MB boundary in that view, and the kernel maps it with
++ * 4 KB pages (a TLB miss there measured 130 ns on the console, by Torchlight). With the phase on, physical memory
++ * (mapping offsets 0x100000000-0x120000000) is committed on 2 MB boundaries + 4 KB: the 0xE0000000 view, the one the
++ * game's textures and buffers use, gets 2 MB blocks; xmemory.cpp moves the raw physical view by 0x1FF000 so it is in
++ * phase too. The 0xA0000000 and 0xC0000000 views (fixed by the guest) stay in 4 KB pages. RexGmSetPhysicalPhase,
++ * before RexGmInit (xmemory.cpp, switch_physical_phase).
++ */
++bool g_physical_phase = false;
++constexpr size_t kPhysicalBegin = 0x100000000ull;
++constexpr size_t kPhysicalEnd = 0x120000000ull;
++constexpr size_t kPhysicalPhase = 0x1000;
++
++size_t GridDown(size_t v) {
++    if (!g_physical_phase || v < kPhysicalBegin || v >= kPhysicalEnd) return AlignDown(v, kBlockSize);
++    if (v < kPhysicalBegin + kPhysicalPhase) return kPhysicalBegin;
++    return AlignDown(v - kPhysicalPhase, kBlockSize) + kPhysicalPhase;
++}
++
++size_t GridUp(size_t v) {
++    if (!g_physical_phase || v <= kPhysicalBegin || v > kPhysicalEnd) return AlignUp(v, kBlockSize);
++    if (v <= kPhysicalBegin + kPhysicalPhase) return kPhysicalBegin + kPhysicalPhase;
++    const size_t up = AlignUp(v - kPhysicalPhase, kBlockSize) + kPhysicalPhase;
++    return up < kPhysicalEnd ? up : kPhysicalEnd;
++}
++
+ /* A committed chunk: heap backing, its code alias (the shadow), and the span of the mapping it covers. */
+ struct Chunk {
+     size_t offset;      /* offset in the mapping */
+@@ -645,6 +673,8 @@ bool RexGmAddView(uint8_t* base, size_t offset, size_t length) {
+     return true;
+ }
+ 
++void RexGmSetPhysicalPhase(bool on) { g_physical_phase = on; }
++
+ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
+     /*
+      * Memory is always committed accessible. Restricting permissions is the job of
+@@ -671,8 +701,8 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
+      * 64 KB commit with only 329 MB of backing. The extra pages are backing only;
+      * guest-level commit state is still kept by the heaps in xmemory.cpp.
+      */
+-    const size_t begin = AlignDown(offset, kBlockSize);
+-    const size_t end   = std::min(AlignUp(offset + length, kBlockSize), s.size);
++    const size_t begin = GridDown(offset);
++    const size_t end   = std::min(GridUp(offset + length), s.size);
+ 
+     size_t cur = begin;
+     while (cur < end) {
+@@ -688,8 +718,7 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
+             gap_end = sig->second.offset;
+ 
+         const size_t sz = gap_end - cur;
+-        const size_t align = (sz >= kBlockSize && (cur & (kBlockSize - 1)) == 0)
+-                                 ? kBlockSize : kPageSize;
++        const size_t align = (sz >= kBlockSize && GridDown(cur) == cur) ? kBlockSize : kPageSize;
+ 
+         void* backing = memalign(align, sz);
+         if (!backing) {
+diff --git a/sdk/src/core/guest_memory_switch.h b/sdk/src/core/guest_memory_switch.h
+index 6e22dbdf..0b1f51eb 100644
+--- a/sdk/src/core/guest_memory_switch.h
++++ b/sdk/src/core/guest_memory_switch.h
+@@ -73,6 +73,9 @@ uint8_t* RexGmInit(size_t size);
+ 
+ /* kameo-nx (2026-11-05): false, before RexGmInit: the window anywhere, on 4 KB pages (banjo_window_blocks). */
+ void RexGmSetWindowBlocks(bool on);
++/* JabulaniNX: physical memory committed on 2 MB + 4 KB boundaries (the 0xE0000000 view in 2 MB blocks); before
++ * RexGmInit. */
++void RexGmSetPhysicalPhase(bool on);
+ 
+ /* kameo-nx (2026-11-05): the TLB's cost in game memory and the NRO's code, a line of text at a time (banjo_tlb_test_s). */
+ void RexGmLatencyTest(void (*emit)(const char*));
+diff --git a/sdk/src/core/system_posix.cpp b/sdk/src/core/system_posix.cpp
+index 85c2b7af..eeab9660 100644
+--- a/sdk/src/core/system_posix.cpp
++++ b/sdk/src/core/system_posix.cpp
+@@ -7,6 +7,10 @@
+  */
+ 
+ #include <cstdio>
++#include <string>
++#if defined(__SWITCH__)
++#include <switch.h>
++#endif
+ 
+ #include <rex/system.h>
+ 
+@@ -28,6 +32,15 @@ void ShowSimpleMessageBox(SimpleMessageBoxType type, std::string_view message) {
+   }
+   std::fprintf(stderr, "[%s] %.*s\n", level, static_cast<int>(message.size()), message.data());
+   std::fflush(stderr);
++#if defined(__SWITCH__)
++  // JabulaniNX (2026-12-25, the beta's first run): on the console stderr is nowhere to be seen, so an error that stops
++  // the start (no game files) showed a black screen. The system's error dialog shows it until the player closes it.
++  if (type == SimpleMessageBoxType::Error) {
++    std::string text(message.substr(0, 1800));
++    ErrorApplicationConfig config;
++    if (R_SUCCEEDED(errorApplicationCreate(&config, text.c_str(), nullptr))) errorApplicationShow(&config);
++  }
++#endif
+ }
+ 
+ }  // namespace rex
+diff --git a/sdk/src/graphics/command_processor.cpp b/sdk/src/graphics/command_processor.cpp
+index 043c78f9..3b17b161 100644
+--- a/sdk/src/graphics/command_processor.cpp
++++ b/sdk/src/graphics/command_processor.cpp
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <cinttypes>
+ #include <cmath>
+ #include <cstring>
+@@ -36,6 +37,10 @@
+ #include <rex/system/user_module.h>
+ 
+ REXCVAR_DEFINE_BOOL(vsync, true, "GPU", "Enable vertical sync");
++// JabulaniNX (2026-12-16): the frame rate in the log, for unattended test runs.
++REXCVAR_DEFINE_INT32(log_fps_seconds, 0, "GPU",
++                     "Diagnostic: every this many seconds, log the guest's swaps per second with the slowest frame and "
++                     "how many took over 50 ms. 0: off");
+ 
+ // Port 770 (2026-12-14, upstream ReXGlue SDK v0.15.0, its d3c0c71b of 2026-12-13, with Graine25; BSD 3-Clause).
+ REXCVAR_DEFINE_BOOL(ring_publish_before_wait, true, "GPU",
+@@ -1031,6 +1036,26 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(memory::RingBuffer* reader, ui
+   }
+ #endif
+   rex::perf::Profiler::Flip();
++  if (const int32_t every = REXCVAR_GET(log_fps_seconds); every > 0) {  // JabulaniNX: log_fps_seconds
++    using clock = std::chrono::steady_clock;
++    static clock::time_point window_start = clock::now(), last = window_start;
++    static uint32_t swaps = 0, slow = 0;
++    static double worst_ms = 0.0;
++    const clock::time_point now = clock::now();
++    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
++    last = now;
++    ++swaps;
++    worst_ms = std::max(worst_ms, ms);
++    slow += ms > 50.0;
++    const double window = std::chrono::duration<double>(now - window_start).count();
++    if (window >= every) {
++      REXLOG_INFO("[fps] {:.1f} swaps/s over {:.0f} s; slowest {:.0f} ms; {} over 50 ms", swaps / window, window,
++                  worst_ms, slow);
++      window_start = now;
++      swaps = slow = 0;
++      worst_ms = 0.0;
++    }
++  }
+ 
+   // Xenia-specific VdSwap hook.
+   // VdSwap will post this to tell us we need to swap the screen/fire an
+diff --git a/sdk/src/input/input_system.cpp b/sdk/src/input/input_system.cpp
+index abd3681e..fb6bf8db 100644
+--- a/sdk/src/input/input_system.cpp
++++ b/sdk/src/input/input_system.cpp
+@@ -58,6 +58,15 @@ REXCVAR_DEFINE_BOOL(input_single_player, false, "Input",
+                     "Every controller is player 1 (guest user 0, the profile): for single-player games. Their buttons "
+                     "and sticks are merged; users 1-3 report no controller. false: one player per controller, as before")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++// JabulaniNX (2026-12-25, the beta's controllers): a controller that has been player 2-4 in this run is never moved
++// up to player 1 (the profile) because player 1's controller went away (asleep, out of battery): the profile and its
++// saves stay with player 1, who gets it back on reconnecting. Only a controller that has had no player yet takes an
++// empty player 1, and a new controller does not take player 1 from a connected one (a controller the console numbers
++// 1 in its controller applet still does). false: the rules before (the lowest-numbered controller is player 1).
++REXCVAR_DEFINE_BOOL(input_keep_player_one, true, "Input",
++                    "A controller that has been player 2-4 is never moved up to player 1 when player 1's controller "
++                    "goes away, and a new controller does not take player 1 from a connected one. false: as before")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ REXCVAR_DEFINE_STRING(input_script, "", "Input",
+                       "Test automation: button presses for user 0 as 'seconds:button,...' counted from the first input "
+                       "poll (buttons A B X Y START BACK UP DOWN LEFT RIGHT LB RB), each held 0.2 s, or as long as "
+@@ -217,6 +226,12 @@ std::vector<DeviceId>& UserDeviceScratch() {
+ // flag and never reads this value.
+ constexpr uint32_t kSyntheticOrdinal = UINT32_MAX;
+ 
++// input_keep_player_one: the devices that have been player 2-4 in this run (ids are never reused). Under devices_mutex_.
++std::vector<DeviceId> g_ever_secondary;
++bool EverSecondary(DeviceId id) {
++  return std::find(g_ever_secondary.begin(), g_ever_secondary.end(), id) != g_ever_secondary.end();
++}
++
+ }  // namespace
+ 
+ InputSystem::InputSystem(rex::ui::Window* window) : window_(window) {}
+@@ -293,6 +308,8 @@ void InputSystem::RefreshDevices() {
+     }
+   }
+ 
++  static const bool keep_one = REXCVAR_GET(input_keep_player_one);
++  // [ordinals begin] (tools: the controller-order check compiles this part on a PC)
+   // Carry forward ordinals already handed out, so a device keeps its guest user
+   // when another pad is unplugged.
+   bool changed = seen.size() != devices_.size();
+@@ -322,6 +339,10 @@ void InputSystem::RefreshDevices() {
+     constexpr uint32_t kPlacedPlayers = 4;  // XUSER_MAX_COUNT
+     std::vector<bool> placed(seen.size(), false);
+     bool any_number = false;
++    // input_keep_player_one: the connected device that held player 1 before this pass.
++    size_t holder = seen.size();
++    for (size_t i = 0; i < seen.size(); i++)
++      if (!fresh[i] && !seen[i].synthetic && seen[i].ordinal == 0) holder = i;
+     for (size_t i = 0; i < seen.size(); i++) {
+       const uint32_t want = seen[i].player_number;
+       if (seen[i].synthetic || want == DeviceInfo::kNoPlayerNumber || want >= kPlacedPlayers) continue;
+@@ -333,6 +354,7 @@ void InputSystem::RefreshDevices() {
+         const bool j_holds = !fresh[j] && seen[j].ordinal == want;
+         loses = j_holds || (!i_holds && j < i);
+       }
++      if (keep_one && want == 0 && fresh[i] && holder != seen.size() && holder != i) loses = true;  // a new one
+       if (loses) continue;
+       seen[i].ordinal = want;
+       fresh[i] = false;
+@@ -344,6 +366,7 @@ void InputSystem::RefreshDevices() {
+       for (size_t i = 0; i < seen.size(); i++) {
+         if (!placed[i]) continue;
+         one_taken = one_taken || seen[i].ordinal == 0;
++        if (keep_one && EverSecondary(seen[i].id)) continue;  // input_keep_player_one: never moved up
+         if (first == seen.size() || seen[i].player_number < seen[first].player_number) first = i;
+       }
+       if (!one_taken && first != seen.size()) seen[first].ordinal = 0;
+@@ -389,6 +412,12 @@ void InputSystem::RefreshDevices() {
+     seen[i].ordinal = ordinal;
+     fresh[i] = false;
+   }
++  if (keep_one) {
++    for (const auto& device : seen)
++      if (!device.synthetic && device.ordinal > 0 && device.ordinal < kMaxGuestUsers && !EverSecondary(device.id))
++        g_ever_secondary.push_back(device.id);
++  }
++  // [ordinals end]
+ 
+   // ilomilo-nx: a device whose player changed (the player numbers above) is a change too; compared at the end, so a
+   // device that only passes through another number on the way is not.
+diff --git a/sdk/src/input/switch/switch_input_driver.cpp b/sdk/src/input/switch/switch_input_driver.cpp
+index b214462e..bfb99c94 100644
+--- a/sdk/src/input/switch/switch_input_driver.cpp
++++ b/sdk/src/input/switch/switch_input_driver.cpp
+@@ -230,6 +230,9 @@ REXCVAR_DEFINE_STRING(input_play, "", "Input",
+ // S4ep2-XBLA-nx (its ab828155, after its 0.5.1): the frame capture button (both sticks in, L3 + R3), set by the app with
+ // s4ep2_capture_combo (app/src/renut_app.h); null: the combo is not looked at.
+ void (*rex_switch_capture_combo)() = nullptr;
++// JabulaniNX (2026-12-25): the app's look at a pad's buttons before the game's table maps them (its L3 + R3 overlay
++// button, which keeps them from the game); null: nothing.
++uint64_t (*rex_switch_held_filter)(int pad, uint64_t held) = nullptr;
+ 
+ REXCVAR_DECLARE(bool, input_rumble_shaped);  // input_system.cpp (port 543)
+ 
+@@ -1354,7 +1357,7 @@ void SwitchInputDriver::Poll(size_t index) {
+   if (index == 0 || (index == 1 && !slots_[0]->connected)) {
+     RouteRecording(held, left, right);
+   }
+-  DispatchMenuShortcuts(slot, held);
++  DispatchMenuShortcuts(slot, held); if (rex_switch_held_filter) [[unlikely]] held = rex_switch_held_filter(int(index), held);  // JabulaniNX
+   // blur-nx (2026-11-18): the game menu's buttons (input_menu_combo, A+B+X+Y+L+R by default). While the combo's
+   // shoulders and triggers (two or more of its L, R, ZL, ZR) are all held, its other buttons do not reach the game:
+   // held first, they keep the rest of the combo from it (by default: L and R held, A, B, X and Y are the menu's). They
+diff --git a/sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp b/sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp
+index 399d284f..30e4db4e 100644
+--- a/sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp
++++ b/sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp
+@@ -16,6 +16,8 @@
+ #include <atomic>
+ #include <chrono>
+ #include <string>
++#include <thread>
++#include <vector>
+ 
+ #include <rex/cvar.h>
+ #include <rex/graphics/pipeline/texture/info.h>
+@@ -37,6 +39,15 @@
+ #include <rex/system/xtypes.h>
+ #include <rex/ui/flags.h>
+ 
++// jabulaninx (2026-12-17, the owner: "make everything run at 30 FPS at most, menus and gameplay, stability first"):
++// a frame cap on the guest's own swap. VdSwap runs on the title's submitting thread, so holding it there paces the
++// whole game loop (the main thread waits for that thread) without touching the GPU side. Deadline pacing: each swap
++// is let through at the previous deadline plus the interval, so frames come out evenly; a frame that is later than
++// one interval resets the deadline to now (no catch-up burst). 0 = off.
++REXCVAR_DEFINE_INT32(vd_swap_min_interval_us, 0, "GPU",
++                     "Frame cap at VdSwap: the least time between two guest swaps in microseconds "
++                     "(33333 = 30 fps, 0 = off)");
++
+ namespace {
+ // Display gamma type: 0 - linear, 1 - sRGB (CRT), 2 - BT.709 (HDTV), 3 - power
+ constexpr uint32_t kDisplayGammaType = 2;
+@@ -489,6 +500,62 @@ u32 VdRetrainEDRAM_entry(u32 unk0, u32 unk1, u32 unk2, u32 unk3, u32 unk4, u32 u
+   return 0;
+ }
+ 
++// Called from the renut engine's D3DDevice_Swap hook (app/src/renut_engine/gpu/d3d/hooks/device.cpp): with the renut
++// D3D path the title's Swap never reaches VdSwap (first console run of the cap: still 60 fps in the menus).
++extern "C" void RexPaceGuestSwap() {
++  const int32_t interval_us = REXCVAR_GET(vd_swap_min_interval_us);
++  using clock = std::chrono::steady_clock;
++  static clock::time_point deadline{};
++  static uint64_t swaps = 0, waited = 0, late = 0;
++  static clock::time_point report = clock::now();
++  // jabulaninx (2026-12-17, the owner: "analyse with the raw FPS the game reaches"): every frame's time, the cap on or
++  // off: each 30 s the median, p90 and p99 and how many frames took over 33 and 50 ms (the frame time at the game's
++  // Swap, the cap's wait included when it is on).
++  static std::vector<uint32_t> frame_us;
++  static clock::time_point last{};
++  const auto now = clock::now();
++  if (last != clock::time_point{})
++    frame_us.push_back(uint32_t(std::min<int64_t>(
++        std::chrono::duration_cast<std::chrono::microseconds>(now - last).count(), 10000000)));
++  if (interval_us > 0) {
++    const auto interval = std::chrono::microseconds(interval_us);
++    deadline += interval;
++    if (deadline < now) {  // later than the cap (or the first swap): no catch-up
++      deadline = now;
++      ++late;
++    } else {
++      std::this_thread::sleep_until(deadline);
++      ++waited;
++    }
++  }
++  last = clock::now();
++  ++swaps;
++  if (now - report >= std::chrono::seconds(30)) {
++    if (interval_us > 0)
++      REXKRNL_INFO("[frame cap] vd_swap_min_interval_us {}: {} swaps in 30 s, {} held to the cap, {} already late",
++                   interval_us, swaps, waited, late);
++    if (!frame_us.empty()) {
++      std::vector<uint32_t> v = frame_us;
++      std::sort(v.begin(), v.end());
++      auto pct = [&](double q) { return v[std::min(v.size() - 1, size_t(q * double(v.size())))] / 1000.0; };
++      uint64_t over33 = 0, over50 = 0, total = 0;
++      for (uint32_t us : v) {
++        over33 += us > 33400;
++        over50 += us > 50000;
++        total += us;
++      }
++      REXKRNL_INFO("[frame times] {} frames in {:.1f} s ({:.2f} fps): median {:.1f} ms, p90 {:.1f}, p99 {:.1f}, "
++                   "max {:.1f}; over 33 ms {} ({:.1f} %), over 50 ms {} (cap {})",
++                   v.size(), total / 1e6, total ? v.size() * 1e6 / double(total) : 0.0, pct(0.5), pct(0.9),
++                   pct(0.99), v.back() / 1000.0, over33, 100.0 * double(over33) / double(v.size()), over50,
++                   interval_us > 0 ? "on" : "off");
++    }
++    frame_us.clear();
++    swaps = waited = late = 0;
++    report = now;
++  }
++}
++
+ void VdSwap_entry(mapped_void buffer_ptr,      // ptr into primary ringbuffer
+                   mapped_void fetch_ptr,       // frontbuffer Direct3D 9 texture header fetch
+                   mapped_void unk2,            // system writeback ptr
+diff --git a/sdk/src/system/xmemory.cpp b/sdk/src/system/xmemory.cpp
+index 2523b768..ecd3275f 100644
+--- a/sdk/src/system/xmemory.cpp
++++ b/sdk/src/system/xmemory.cpp
+@@ -235,14 +235,34 @@ void NoteHostStoreCards(u32 guest_address, u32 length) noexcept {
+ }
+ #endif
+ 
++// JabulaniNX (2026-12-19, from torchlight-nx's nfsmw-sdk.patch; guest_memory_switch.cpp, RexGmSetPhysicalPhase):
++// guest physical memory committed on 2 MB + 4 KB boundaries, so the 0xE0000000 view (mapping offset 0x100001000)
++// gets the kernel's 2 MB blocks instead of 4 KB pages; the raw physical view moves by 0x1FF000 to stay in phase.
++// false: the layout as before.
++REXCVAR_DEFINE_BOOL(switch_physical_phase, true, "Memory",
++                    "Switch: guest physical memory committed in phase with the 0xE0000000 view (2 MB kernel blocks "
++                    "there, fewer TLB misses); false: as before")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++#if REX_PLATFORM_SWITCH
++extern "C" void RexGmSetPhysicalPhase(bool on);  // core/guest_memory_switch.cpp
++#endif
++static uint64_t g_physical_view_offset = 0;
++static uint64_t ViewStart(size_t n, size_t count, uint64_t start) {
++  return n + 1 == count ? start + g_physical_view_offset : start;  // the last view: physical raw
++}
++
+ bool Memory::Initialize() {
+   file_name_ = fmt::format("xenia_memory_{}", chrono::Clock::QueryHostTickCount());
+ 
+   // Create main page file-backed mapping. This is all reserved but
+   // uncommitted (so it shouldn't expand page file).
+   // Round up to allocation granularity to accommodate platforms with large pages.
++#if REX_PLATFORM_SWITCH
++  g_physical_view_offset = REXCVAR_GET(switch_physical_phase) ? 0x1FF000ull : 0;
++  RexGmSetPhysicalPhase(g_physical_view_offset != 0);
++#endif
+   const size_t mapping_size =
+-      rex::round_up(static_cast<size_t>(0x120000000ull) + system_allocation_granularity_,
++      rex::round_up(static_cast<size_t>(0x120000000ull + g_physical_view_offset) + system_allocation_granularity_,
+                     static_cast<size_t>(system_allocation_granularity_));
+   mapping_ = rex::memory::CreateFileMappingHandle(file_name_, mapping_size,
+                                                   rex::memory::PageAccess::kReadWrite, false);
+@@ -295,7 +315,7 @@ bool Memory::Initialize() {
+ #if REX_PLATFORM_SWITCH
+   rex_quiet_base = mapping_base_;  // game-code idea 245 (core/quiet_calls_switch.cpp)
+ #endif
+-  physical_membase_ = mapping_base_ + 0x100000000ull;
++  physical_membase_ = mapping_base_ + 0x100000000ull + g_physical_view_offset;
+ 
+   REXSYS_INFO("Guest memory arena mapped: virtual base 0x{:016X}, physical base 0x{:016X}",
+               reinterpret_cast<uintptr_t>(virtual_membase_),
+@@ -504,7 +524,7 @@ int Memory::MapViews(uint8_t* mapping_base) {
+   uint64_t granularity_mask = ~uint64_t(system_allocation_granularity_ - 1);
+   for (size_t n = 0; n < rex::countof(map_info); n++) {
+     views_.all_views[n] = reinterpret_cast<uint8_t*>(rex::memory::MapFileView(
+-        mapping_, mapping_base + map_info[n].virtual_address_start,
++        mapping_, mapping_base + ViewStart(n, rex::countof(map_info), map_info[n].virtual_address_start),
+         map_info[n].virtual_address_end - map_info[n].virtual_address_start + 1,
+         rex::memory::PageAccess::kReadWrite, map_info[n].target_address & granularity_mask));
+     if (!views_.all_views[n]) {
+diff --git a/sdk/src/ui/rex_app.cpp b/sdk/src/ui/rex_app.cpp
+index b71b6040..b0cd4cbb 100644
+--- a/sdk/src/ui/rex_app.cpp
++++ b/sdk/src/ui/rex_app.cpp
+@@ -258,6 +258,14 @@ bool ReXApp::SetupEnvironment() {
+       resolved_defaults_.update_data_root = update_data_root_;
+       toml_roots_said += " update_data_root=" + update_after;
+     }
++    // JabulaniNX (2026-12-25): user_data_root too (saves, profiles, the utility cache): it was read above, before the
++    // config file, so a toml's value was ignored. Test runs point it to a folder of their own.
++    const std::string user_after = REXCVAR_GET(user_data_root);
++    if (!user_after.empty() && user_after != user_data_cvar) {
++      user_data_root_ = user_after;
++      resolved_defaults_.user_data_root = user_data_root_;
++      toml_roots_said += " user_data_root=" + user_after;
++    }
+   }
+   OnPostConfig();
+ #if REX_PLATFORM_SWITCH
+@@ -309,8 +317,9 @@ bool ReXApp::SetupEnvironment() {
+     REXLOG_INFO("Loaded config: {}", config_path_.string());
+   if (!toml_roots_said.empty())  // port 565
+     REXLOG_INFO("Data roots from the config file (config_toml_data_roots):{}", toml_roots_said);
+-  else
++  else if (!std::filesystem::exists(config_path_))  // JabulaniNX: only when there is none
+     REXLOG_INFO("No config file at {}: defaults", config_path_.string());
++  REXLOG_INFO("[paths] user data (saves): {}", user_data_root_.string());  // JabulaniNX
+ 
+   REXLOG_DEBUG("{} starting", GetName());
+   if (!game_data_root_.empty()) {
+@@ -347,6 +356,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
+ #endif
+   if (sanitized_paths.game_data_root.empty()) {
+     auto msg = std::string("--game_data_root was not provided.");
++#if defined(__SWITCH__)
++    msg += " The game's files were not found: put the extracted game in a folder named game_root next to the .nro.";  // JabulaniNX
++#endif
+     REXLOG_ERROR("{}", msg);
+     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
+     return false;
+@@ -446,6 +458,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
+     }
+     if (!found) {
+       auto msg = fmt::format("Entrypoint XEX not found: {}", xex_host.string());
++#if defined(__SWITCH__)
++    msg += " The game's files are missing or incomplete in game_root.";  // JabulaniNX
++#endif
+       REXLOG_ERROR("{}", msg);
+       rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
+       return false;

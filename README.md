@@ -1,96 +1,153 @@
-# JabulaniNX
+<h1 align=center>JabulaniNX</h1>
 
-A native port of **2010 FIFA World Cup South Africa** (Xbox 360) to **Nintendo Switch** through static recompilation: the game's PowerPC code is translated to C++ and compiled for the Switch's Cortex-A57 cores, with no emulation.
+<p align=center><b>2010 FIFA World Cup South Africa (Xbox 360) as native homebrew for Nintendo Switch.</b></p>
 
-**Goal:** 30 FPS like the Xbox 360, but steadier (frame time ≤ 33.3 ms), at the Switch's stock clocks (no overclock), with no graphical glitches and no audio stutter.
+This is not an emulator. The game's PowerPC code is **statically recompiled** to C++ and built for the Switch's ARM64
+cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 > [!IMPORTANT]
-> This repository contains **no game files** and no code generated from them. To build it you need your own legal copy of the disc. The `.gitignore` blocks ISOs, XEXs, extracted assets and code generation output; do not work around it.
+> **This repository contains nothing from the game**: no ISO, no XEX, no code generated from it, no shaders, textures
+> or audio, and no ready-made `.nro` (it would carry the recompiled game). You need your own copy of the disc, and what
+> you build from it is for your console only: do not share it.
 
-## Status
+> [!NOTE]
+> **Status: beta 1 in preparation.** The port runs its menus, walk-outs and matches on a real
+> Switch at stock clocks. There is no public release yet: the player installer is being finished, and a full build made
+> from this repository alone has not been verified yet.
 
-| Milestone | Status |
-| --- | --- |
-| 0. Repository base (layout, PC/Switch CMake, submodules) | ✅ |
-| 1. Clean code generation | ⏳ in progress (manifest in `config/codegen/`) |
-| 2–9 | pending |
+This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
-## Game facts
+## Supported edition
 
-| | |
-| --- | --- |
-| XDK | 2.0.9328 (QFE 9), the same as Skate 3 |
-| `default.xex` | Launcher: loads the game DLL with `XexLoadImage` |
-| `fifadllzf.xex` | The whole game (D3D, AI, physics, audio) |
-| Videos | VP6, 720p30 (EA container) |
-| Audio | XMA, 5.1 |
+| Title ID | Version | File | Size | SHA-256 |
+|---|---|---|---|---|
+| `454108E4` | 0.0.0.1 (disc with English and French) | `default.xex` | 888,832 | `ae2e25e8935ae92c0261f308c7ce82ee6bcdf364b4260e4ab34a543a13994a99` |
+| | | `fifadllzf.xex` | 9,629,696 | `701b4737d057b64a228fc8fdbe7a83546fe4b5078ef728b239176fcaa617c1da` |
 
-**Two modules** have to be recompiled, like `default.xex` + `EAWebkit.xex` in skate3recomp-nx.
+Other editions have different code addresses and do not work. `python -I tools/xex_check.py game` checks an extracted
+copy.
 
-## Roadmap
+## Tested clocks and average FPS
 
-Each milestone ends with a concrete test and **one commit per milestone**, so any step can be rolled back. Details and exit criteria are in [docs/roadmap.md](docs/roadmap.md).
+Beta 1 on a Switch OLED in handheld mode, 960×540, GPU at 460.8 MHz, memory at stock, CPU against CPU:
 
-1. **Clean code generation:** `default.xex` and `fifadllzf.xex` recompiled with no unresolved functions.
-2. **Boot on PC:** reaches the main menu. Debugging on PC is much faster than on the Switch.
-3. **Playable match on PC:** correct graphics, audio and input. Most bugs are caught here.
-4. **Boot on Switch:** the same code on libnx, first without full graphics.
-5. **Native renderer:** deko3d (reNut), precompiled shaders: no stutter from shader compilation.
-6. **Audio:** XMA decoded to PCM on its own thread with a large buffer.
-7. **Videos with FFmpeg:** converted ahead of time to a lightweight format.
-8. **Steady 30 FPS without overclock:** profiling, native (NEON) versions of hot functions, work spread over the 3 cores.
-9. **Polish:** docked/handheld, saves, controls, suspend.
+| CPU clock | Match, average FPS | Match, 1% low | Walk-out, average FPS | Audio cuts per second | Highest SoC temperature | Sessions |
+|---|---|---|---|---|---|---|
+| **1020 MHz (stock)** | **54.3** | 24.3 | 24.4 | 0.1–0.2 | 40 °C | 2 |
+| 1326 MHz | **59.8** | 28.6 | 28.2 | 0.0 | 41 °C | 1 |
+| 1581 MHz | **59.2** | 30.6 | 35.9 | 0.0 | 42 °C | 1 |
+
+How to read it:
+
+- The match average covers the first minute of play. The two stock sessions gave 55.0 and 53.5 FPS.
+- There is a single session per overclock, so 1326 and 1581 MHz are a tie in the match. The higher clock does help the
+  walk-out.
+- 460.8 MHz is one of the GPU's official handheld clocks, but the port gets 307.2 MHz unless something raises it. In
+  these tests [sys-clk](https://github.com/retronx-team/sys-clk) did. Without sys-clk, set `jnx_gpu_boost = true` in
+  `jabulaninx.toml`.
+- These builds used a profile (PGO) recorded on the console. A build without it is expected to be slower.
+- **Overclocking is optional and at your own risk.** The port never changes the CPU clock; you set it with sys-clk.
+- No FPS has been measured in the dock. The developer played there at stock clocks and found it very similar to
+  handheld.
+
+## Current status
+
+This is beta 1, as of December 25, 2026.
+
+**Works on the console**
+
+- Starts reliably (3 of 3 boots in the final check), with menus and intro videos.
+- CPU against CPU matches with audio, in short sessions.
+- Settings are saved and loaded.
+- Handheld mode and dock (the dock was tried by the developer, without measuring it).
+- A second controller, paired from the menu, is detected as player 2.
+- The image is rendered at a fixed 960×540, in handheld and docked.
+
+**Not verified yet**
+
+- A full match from start to finish.
+- Saving a tournament in progress.
+- A match with two controllers.
+
+**Known issues**
+
+- The walk-out runs at about 24 FPS at stock clocks, with occasional audio gaps (less than one per second).
+- For an instant, a stretched triangle or cyan dots can appear.
+- Hitches on scene changes, and long loading times.
+- A controller counted as player 2 gets the game's gamer profile notice and cannot save.
+
+**Next:** beta 2, planned and not started, focused on FPS at stock clocks. See [docs/roadmap.md](docs/roadmap.md).
+
+## Installation
+
+The installer is being finished. It will work like [Undisputed10NX](https://github.com/MisterARP/Undisputed10NX)'s:
+a web page checks your own ISO and prepares the microSD card, and a local builder makes the `.nro` on your PC. Until
+then, [docs/building.md](docs/building.md) has the manual steps.
+
+## On the Switch
+
+Requires Atmosphère and hbmenu.
+
+```text
+sdmc:/switch/jabulaninx/
+├── jabulaninx.nro       # built on your PC
+├── jabulaninx.toml      # settings (written on the first start if missing)
+├── deko3d_shaders.bin   # shader cache built on your PC
+└── game_root/           # your extracted disc: default.xex, fifadllzf.xex, data0.big ...
+```
+
+Launch it from hbmenu in **application mode** (hold **R** while opening any installed game). In applet mode (from the
+Album) there is not enough memory. The game data takes about 6.6 GB.
+
+**Fourth CPU core.** hbmenu gives homebrew three cores. The figures above use four, through a home-screen forwarder.
+The port writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` for the ID in `banjo_forwarder_program_id`, and
+the fourth core is available from the forwarder's second launch. The built-in ID is `0570832665B3E000`: create your
+forwarder with it, or change the key to yours. Never use the ID of a real game.
+
+### Settings (`jabulaninx.toml`)
+
+| Key | Beta 1 | Meaning |
+|---|---|---|
+| `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `540` | rendered lines (540 = 960×540) |
+| `frame_cap` | `"Off"` | `"Game"` brings back the game's own frame limiter |
+| `jnx_gpu_boost` | `false` | `true` sets the GPU to 460.8 MHz in handheld when sys-clk is not running |
+| `input_single_player` | `false` | `true` lets every controller drive player 1 (no local multiplayer) |
+| `four_core_mode` | `true` | uses the fourth core when a forwarder provides it |
+| `jnx_analisis` | `false` | `true` writes detailed performance logs (slower) |
 
 ## Layout
 
-| Folder | Contents |
-| --- | --- |
-| `src/` | The port's own code: host, platform layer (`platform/pc`, `platform/switch`) and, later, the game's hooks and native functions |
-| `config/codegen/` | Code generation manifest templates (`*.toml.in`), one per module |
-| `cmake/` | CMake modules (NRO packaging) |
-| `tools/` | Project scripts: extraction, video conversion, test bench |
-| `docs/` | Roadmap, build guide, game analysis ([docs/analysis.md](docs/analysis.md)) |
-| `game/` | Your copy of the game (ignored by git) |
-| `generated/` | Code generation output (ignored by git) |
-| `third_party/` | Dependencies that are built (submodules) |
-| `reference/` | Reference ports, read only (submodules with `update = none`) |
-
-## Dependencies
-
-| Submodule | Use |
-| --- | --- |
-| [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) | **Technical base**: ReXGlue SDK with the Horizon layer, code generator, reNut renderer on deko3d, adapted XenosRecomp, tools |
-| [devkitnx](https://github.com/tbittech/devkitnx) | Automated tests on real Switch hardware: nxlink upload, input replay, frame time CSV |
-| [FFmpeg](https://github.com/FFmpeg/FFmpeg) | VP6 videos (only the `ea` demuxer and the decoders needed). Milestone 7 |
-| [skate3recomp-nx](https://github.com/ChanseyIsTheBest/skate3recomp-nx) | Reference: same XDK, also EA, also loads a second XEX. No LICENSE: method only, no code is copied |
-| [nfsmw-nx](https://github.com/StevensND/nfsmw-nx) | Main reference for the Switch side (memory, threads, exceptions). Renderer plan B: Vulkan/NVK |
-| [XenosRecomp](https://github.com/hedge-dev/XenosRecomp) | Reference for the original shader translator (the base ships its own adapted version) |
-| [deko3d](https://github.com/devkitPro/deko3d), [libnx](https://github.com/switchbrew/libnx) | Read only; builds use the devkitPro packages |
-
-```sh
-git clone --recurse-submodules https://github.com/MisterARP/JabulaniNX.git
-# or, in an existing clone:
-git submodule update --init third_party/renut_nx_ultimate_base third_party/devkitnx
+```text
+src/         the port's own code: host application, renderer glue and hand-optimised game functions
+config/      code generator manifest and overrides, and the list of graphics pipelines
+patches/     this port's changes to the reNut base, applied to a clean checkout
+cmake/       build of the recompiled modules, the renderer and the NRO
+tools/       extraction, code generation, shader, profiling and test tools
+docs/        building, game analysis and roadmap
+third_party/ reNut base and devkitnx (submodules)
 ```
 
-## Building
+Some optimised functions start from the game's own recompiled statements. They are not here: `tools/native` holds only
+the hand-written lines, and each build recreates those files from the player's own copy.
 
-Summary (details in [docs/building.md](docs/building.md)):
+## Credits
 
-```sh
-# PC (test bench): clang + Ninja
-cmake --preset pc-debug
-cmake --build --preset pc-debug
+- [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) (ChanseyIsTheBest): the base of
+  this port, with its Switch runtime, code generator and deko3d renderer.
+- [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) (Tom Clay), with portions from [Xenia](https://xenia.jp).
+- [reNut](https://github.com/masterspike52/reNut) and [XenosRecomp](https://github.com/hedge-dev/XenosRecomp).
+- [nfsmw-nx](https://github.com/StevensND/nfsmw-nx) (StevensND) and
+  [skate3recomp-nx](https://github.com/ChanseyIsTheBest/skate3recomp-nx): references for the Switch side and for the
+  game's XDK.
+- [renut_nx_ultimate_installer](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer): reference for the
+  installer.
+- [devkitPro](https://devkitpro.org) (devkitA64, libnx, deko3d) and [FFmpeg](https://ffmpeg.org).
 
-# Switch: devkitA64 + libnx (DEVKITPRO set)
-cmake --preset switch-release
-cmake --build --preset switch-release   # -> build/switch-release/jabulaninx.nro
-```
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses.
 
-## Testing on Switch
-
-With devkitnx: the `.nro` is sent over Wi-Fi, a recorded match is replayed and every frame is timed. The target is measured in **frame time** (spikes ≤ 33.3 ms), not average FPS: stutter lives in the spikes.
+2010 FIFA World Cup South Africa and all related marks belong to their respective owners.
 
 ## License
 
-[GPL-3.0](LICENSE), the same license as the reNut base the port is built on. Each submodule keeps its own license. The license covers this repository's code only, never the game or anything derived from it.
+[GPL-3.0](LICENSE), like the base it is built on. It covers this repository's code only, never the game or anything
+derived from it.

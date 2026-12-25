@@ -33,6 +33,8 @@ struct JnxRenutApi {
   void (*prepare_before_game)();
   bool (*capture_frame)(rex::ui::RawImage &out, int timeout_ms);
   void (*shutdown_renderer)();
+  // JabulaniNX (2026-12-25, big9): the app's ImGui dialogs (the profiler window; src/renut/jnx_overlay.cpp).
+  void (*create_dialogs)(rex::ui::ImGuiDrawer *drawer);
 };
 
 #define JNX_RENUT_API_SYMBOL "JnxRenutGetApi"

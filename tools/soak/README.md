@@ -1,7 +1,7 @@
 # Unattended PC test runs
 
 The game is driven by a virtual pad inside the runtime (`input_script`, `input_live_file`), never by real key
-presses, so nothing reaches other windows. Paths point at the local work folder (`D:\PROYECTO Sudafrica 2010`).
+presses, so nothing reaches other windows. Paths are relative to the repository (`out/`).
 
 | Script | What it does |
 |---|---|

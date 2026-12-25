@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-PC = r'D:\PROYECTO Sudafrica 2010\out\pc'
+PC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'out', 'pc')
 SYM = r'C:\Program Files\LLVM\bin\llvm-symbolizer.exe'
 lines = [l.split() for l in open(sys.argv[1]) if l[0].isdigit()]
 top = int(sys.argv[2]) if len(sys.argv) > 2 else 40

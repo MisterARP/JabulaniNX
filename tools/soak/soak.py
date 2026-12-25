@@ -17,7 +17,7 @@ import time
 
 from PIL import Image
 
-ROOT = r'D:\PROYECTO Sudafrica 2010'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 

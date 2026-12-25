@@ -7,9 +7,8 @@
 # function another module calls directly. On the Switch the module is linked into the NRO
 # (rexglue_switch_link_module) with its objects, so the same holds there.
 #
-# Before configuring, write the ported copy of the base's app/src into ${JNX_GENERATED_DIR}/renut_app/src:
-#   python -I tools/renut_port/renut_port_fifawc2010.py <base>/app generated/renut_app/src <state map> <offset sites>
-# (the state map from tools/renut_port/d3d_state_tables.py, the sites from the base's tools/renut_offset_sites.py).
+# The ported copy of the base's app/src, ${JNX_GENERATED_DIR}/renut_app/src, is made at configure (below; the state map
+# tools/renut_port/d3d_state_map_fifawc2010.txt comes from tools/renut_port/d3d_state_tables.py).
 # The base's app/thirdparty is linked next to the copy (its sources and shaders include it by relative paths), and
 # its XenosRecomp needs the DirectX Shader Compiler in thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin (bin/x64:
 # dxc.exe, dxcompiler.dll, dxil.dll; lib/x64: dxcompiler.lib), which the base's checkout does not carry: the Vulkan
@@ -23,16 +22,31 @@ set(JNX_RENUT_BASE_DIR "${_jnx_renut_base}" CACHE PATH
     "The reNut base checkout (its app/ folder: thirdparty, cmake, tools)")
 set(RENUT_APP_DIR "${JNX_RENUT_BASE_DIR}/app")
 set(RENUT_APP_SRC_DIR "${JNX_GENERATED_DIR}/renut_app/src")
-if(NOT EXISTS "${RENUT_APP_SRC_DIR}/renut_engine/gpu/gpu.cmake")
-    message(FATAL_ERROR "No ported renderer in ${RENUT_APP_SRC_DIR}: run tools/renut_port/renut_port_fifawc2010.py")
+# One source for the renderer (2026-12-18): the base's app/src. The ported copy is brought up to date at every configure
+# (tools/renut_port/sync_renut_app.py: only the files whose contents changed are written), and a change to the base's
+# app/src or to tools/renut_port configures again. Never edit the copy: the next configure puts the port back.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/renut_port/sync_renut_app.py"
+            "${JNX_RENUT_BASE_DIR}" "${RENUT_APP_SRC_DIR}"
+            "${CMAKE_SOURCE_DIR}/tools/renut_port/d3d_state_map_fifawc2010.txt"
+    RESULT_VARIABLE _jnx_port_result OUTPUT_VARIABLE _jnx_port_out ERROR_VARIABLE _jnx_port_err
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _jnx_port_result EQUAL 0)
+    message(FATAL_ERROR "The renderer's port failed (tools/renut_port/sync_renut_app.py):\n${_jnx_port_err}")
 endif()
+message(STATUS "${_jnx_port_out}")
+file(GLOB_RECURSE _jnx_port_inputs CONFIGURE_DEPENDS
+    "${JNX_RENUT_BASE_DIR}/app/src/*" "${CMAKE_SOURCE_DIR}/tools/renut_port/*.py"
+    "${CMAKE_SOURCE_DIR}/tools/renut_port/*.txt" "${JNX_RENUT_BASE_DIR}/tools/renut_offset_sites.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_jnx_port_inputs})
 if(NOT EXISTS "${RENUT_APP_DIR}/thirdparty/plume/CMakeLists.txt")
     message(FATAL_ERROR "No ${RENUT_APP_DIR}/thirdparty/plume: set JNX_RENUT_BASE_DIR to a full checkout of the base")
 endif()
 
 # The game's shader containers (tools/renut_port: FIFA's shader.big) and the ones the renderer captures at run time
 # (renut_shader_capture_dir). An empty folder is valid: the cache starts empty and the captures fill it.
-set(RENUT_SHADER_DUMP_DIR "${CMAKE_SOURCE_DIR}/../out/renut_shader_dump" CACHE PATH
+set(RENUT_SHADER_DUMP_DIR "${CMAKE_SOURCE_DIR}/out/renut_shader_dump" CACHE PATH
     "FIFA's Xenos shader containers for Renut's shader cache (not versioned)")
 file(MAKE_DIRECTORY "${RENUT_SHADER_DUMP_DIR}")
 
@@ -101,7 +115,8 @@ add_library(jnx_renut_gpu OBJECT
     "${RENUT_APP_SRC_DIR}/profiler/profiler.cpp"
     "${RENUT_APP_SRC_DIR}/katamari_keys.cpp"
     "${CMAKE_SOURCE_DIR}/src/renut/jnx_renut_glue.cpp"
-    "${CMAKE_SOURCE_DIR}/src/renut/jnx_renut_exports.cpp")
+    "${CMAKE_SOURCE_DIR}/src/renut/jnx_renut_exports.cpp"
+    "${CMAKE_SOURCE_DIR}/src/renut/jnx_overlay.cpp")
 target_include_directories(jnx_renut_gpu PRIVATE
     "${RENUT_APP_SRC_DIR}/.."
     "${RENUT_APP_SRC_DIR}"

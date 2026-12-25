@@ -1,0 +1,36 @@
+# JabulaniNX recipe 1: see tools/native/recipe.py
+base 8b926b96cf4575eca20a488eb93fa21c9425286411d715d0fb6d07e54b0ee00e
+final 177e889469d96d121b9ed615c5861cbbf53d5944611ed371c3cd1750ec32468d
+@ 0 1 22
++// JabulaniNX (2026-12-22, NRO big6.1): sub_82F94838, one of the EA mixer's leaf functions on RwAudioCore Dac, as
++// tools/native/hand_from_generated.py's text (taken from jnx_hand_mix_locals.cpp, which that script's sibling
++// tools/native/mix_locals_from_generated.py writes): every register in a C++ local, nothing written back to the
++// PPCContext but r1 and r3, the frame's saves and restores left out. PC harness (ABI comparison): 281 runs, 0
++// differences, x1.59 against the original. Switched by jnx_hand_mix_94838 (on by default); off: its localized copy
++// (jnxn_sub_82F94838, JNX_NATIVE_BATCH), the code big6 ran.
++#include "fifadll_pch.h"
++
++#include <rex/cvar.h>
++
++#include "native/jnx_native_prelude.h"
++
++#ifndef JNX_HAND_NAME
++#define JNX_HAND_NAME(name) jnxh_##name
++#endif
++
++REXCVAR_DEFINE_BOOL(jnx_hand_mix_94838, true, "JabulaniNX",
++                    "sub_82F94838 (an EA mixer leaf on RwAudioCore Dac) with every register in a local (PC harness: "
++                    "281 runs identical, x1.59); false: its localized copy, as big6")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++
++// From sub_82F94838 (fifadll_recomp.105.cpp) by tools/native/hand_from_generated.py: 49 registers in locals.
+@ 500 500 9
++DECLARE_REX_FUNC(jnxn_sub_82F94838);
++extern "C" REX_FUNC(sub_82F94838) {
++  static const bool on = REXCVAR_GET(jnx_hand_mix_94838);
++  if (on)
++    jnxh_sub_82F94838(ctx, base);
++  else
++    jnxn_sub_82F94838(ctx, base);
++}
++

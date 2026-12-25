@@ -1,0 +1,75 @@
+diff --git a/sdk/thirdparty/CMakeLists.txt b/sdk/thirdparty/CMakeLists.txt
+index 98a38823..ed8668c2 100644
+--- a/sdk/thirdparty/CMakeLists.txt
++++ b/sdk/thirdparty/CMakeLists.txt
+@@ -703,6 +703,16 @@ add_library(libavcodec STATIC
+     ${FFMPEG_DIR}/libavcodec/videodsp.c
+     ${FFMPEG_DIR}/libavcodec/pixblockdsp.c
+     ${FFMPEG_DIR}/libavcodec/startcode.c
++    # jabulaninx (2026-12-18): the VP6 decoder (FFmpeg/config_jabulani_vp6.h)
++    ${FFMPEG_DIR}/libavcodec/vp6.c
++    ${FFMPEG_DIR}/libavcodec/vp56.c
++    ${FFMPEG_DIR}/libavcodec/vp56data.c
++    ${FFMPEG_DIR}/libavcodec/vp6dsp.c
++    ${FFMPEG_DIR}/libavcodec/vp56rac.c
++    ${FFMPEG_DIR}/libavcodec/vp56dsp.c
++    ${FFMPEG_DIR}/libavcodec/vp3dsp.c
++    ${FFMPEG_DIR}/libavcodec/huffman.c
++    $<$<OR:$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},AMD64>,$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>>:${FFMPEG_OVERLAY_SRC_DIR}/vp6_x86_stubs.c>
+ )
+ 
+ # Windows-specific source
+diff --git a/sdk/thirdparty/FFmpeg/config.h b/sdk/thirdparty/FFmpeg/config.h
+index f0dedf66..f4ef71be 100644
+--- a/sdk/thirdparty/FFmpeg/config.h
++++ b/sdk/thirdparty/FFmpeg/config.h
+@@ -35,3 +35,5 @@
+    VC-1 decoders (config_masseffect_wmv3.h), whose sources sdk/thirdparty/CMakeLists.txt always compiled; culdcept-nx,
+    banjo-nx, vivapinata-nx and nights-nx include it here the same way. */
+ #include "config_masseffect_wmv3.h"
++/* jabulaninx (2026-12-18): the VP6 decoder, for EA's VP6 movies (config_jabulani_vp6.h). */
++#include "config_jabulani_vp6.h"
+diff --git a/sdk/thirdparty/FFmpeg/config_jabulani_vp6.h b/sdk/thirdparty/FFmpeg/config_jabulani_vp6.h
+new file mode 100755
+index 00000000..8edf5737
+--- /dev/null
++++ b/sdk/thirdparty/FFmpeg/config_jabulani_vp6.h
+@@ -0,0 +1,13 @@
++/*
++ * Fork addition (jabulaninx, 2026-12-18): the VP6 decoder, for EA's VP6 movies (2010 FIFA World Cup's .vp6), with
++ * what configure's vp6_decoder_select brings: "h264chroma hpeldsp huffman videodsp vp3dsp vp56dsp" (h264chroma,
++ * hpeldsp and videodsp are on already, config_masseffect_wmv3.h). config.h includes it after that header.
++ */
++#undef CONFIG_VP6_DECODER
++#define CONFIG_VP6_DECODER 1
++#undef CONFIG_VP56DSP
++#define CONFIG_VP56DSP 1
++#undef CONFIG_VP3DSP
++#define CONFIG_VP3DSP 1
++#undef CONFIG_HUFFMAN
++#define CONFIG_HUFFMAN 1
+diff --git a/sdk/thirdparty/ffmpeg-overlay/codec_list.c b/sdk/thirdparty/ffmpeg-overlay/codec_list.c
+index 75181f6a..31db03fb 100644
+--- a/sdk/thirdparty/ffmpeg-overlay/codec_list.c
++++ b/sdk/thirdparty/ffmpeg-overlay/codec_list.c
+@@ -16,5 +16,8 @@ static const AVCodec* const codec_list[] = {
+ #endif
+ #if CONFIG_WMV3_DECODER
+     &ff_wmv3_decoder,
++#endif
++#if CONFIG_VP6_DECODER
++    &ff_vp6_decoder,
+ #endif
+     NULL};
+diff --git a/sdk/thirdparty/ffmpeg-overlay/vp6_x86_stubs.c b/sdk/thirdparty/ffmpeg-overlay/vp6_x86_stubs.c
+new file mode 100755
+index 00000000..3018f8e8
+--- /dev/null
++++ b/sdk/thirdparty/ffmpeg-overlay/vp6_x86_stubs.c
+@@ -0,0 +1,6 @@
++/* jabulaninx (2026-12-18): the VP6 decoder's x86 init hooks (FFmpeg/config_jabulani_vp6.h) without their assembly,
++   which this tree does not build: the C versions stay in place. Compiled on x86 only. */
++#include "libavcodec/vp3dsp.h"
++#include "libavcodec/vp56dsp.h"
++void ff_vp3dsp_init_x86(VP3DSPContext *c, int flags) { (void)c; (void)flags; }
++void ff_vp6dsp_init_x86(VP56DSPContext *s) { (void)s; }

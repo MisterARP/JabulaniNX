@@ -1,0 +1,102 @@
+diff --git a/sdk/include/rex/codegen/config.h b/sdk/include/rex/codegen/config.h
+index f4836338..c81fa8e5 100644
+--- a/sdk/include/rex/codegen/config.h
++++ b/sdk/include/rex/codegen/config.h
+@@ -289,7 +289,13 @@ struct RecompilerConfig {
+     if (kind == 'f') return index < 32 && (nonVolatileKeepF >> index & 1);
+     return index < 128 && (nonVolatileKeepV[index / 64] >> (index % 64) & 1);
+   }
++  /// JabulaniNX (2026-12-23): non_volatile_as_local_only = [addr, ...]: when given, only these functions localize
++  /// their non-volatiles; every other function is treated as non_volatile_as_local_exclude (ctx and the real
++  /// __save*/__rest* calls, the code generated without the option). An allowlist for the hot functions.
++  std::unordered_set<uint32_t> nonVolatileLocalOnly;
+   bool nonVolatileLocalExcluded(uint32_t address) const {
++    if (!nonVolatileLocalOnly.empty() && nonVolatileLocalOnly.count(address) == 0)
++      return true;
+     for (const auto& [first, end] : nonVolatileLocalExclude)
+       if (address >= first && address < end)
+         return true;
+diff --git a/sdk/include/rex/ppc/intrinsics.h b/sdk/include/rex/ppc/intrinsics.h
+index 005835b8..d6898fa7 100644
+--- a/sdk/include/rex/ppc/intrinsics.h
++++ b/sdk/include/rex/ppc/intrinsics.h
+@@ -28,6 +28,20 @@
+ 
+ #include <rex/types.h>
+ 
++// JabulaniNX (big9e, 2026-12-25): simde_mm_load_si128 as a plain 16-byte load (memcpy). simde's NEON form is a vld1q
++// builtin, which GCC never folds: the generated code's byte-reverse masks (VectorMaskL, constexpr below) were loaded
++// from memory again after every store to guest memory, in every lvx/stvx. As a memcpy GCC sees the constant table and
++// keeps the mask in a register (jnxh_sub_82A81E50: 267 -> 198 vector loads). The same bytes either way (an ordinary
++// 16-byte load, any alignment). -DJNX_SIMDE_LOAD_VLD1 keeps simde's own.
++#if !defined(JNX_SIMDE_LOAD_VLD1) && defined(__aarch64__) && defined(__GNUC__)
++static inline __attribute__((always_inline)) simde__m128i jnx_load_si128(const void* p) {
++  simde__m128i r;
++  __builtin_memcpy(&r, p, 16);
++  return r;
++}
++#define simde_mm_load_si128(p) jnx_load_si128((const void*)(p))
++#endif
++
+ namespace rex::ppc {
+ 
+ //=============================================================================
+@@ -36,7 +50,7 @@ namespace rex::ppc {
+ // These tables are used for lvlx/lvrx (load vector left/right) and
+ // stvlx/stvrx (store vector left/right) instructions.
+ 
+-inline uint8_t VectorMaskL[] = {
++alignas(16) inline constexpr uint8_t VectorMaskL[] = {  // JabulaniNX (big9e): constexpr, so the compiler keeps the masks in registers (a non-const table is reloaded after every store)
+     0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00,
+     0xFF, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,
+     0xFF, 0xFF, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02,
+@@ -55,7 +69,7 @@ inline uint8_t VectorMaskL[] = {
+     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F,
+ };
+ 
+-inline uint8_t VectorMaskR[] = {
++alignas(16) inline constexpr uint8_t VectorMaskR[] = {  // JabulaniNX (big9e): constexpr, so the compiler keeps the masks in registers (a non-const table is reloaded after every store)
+     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+     0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+     0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+@@ -74,7 +88,7 @@ inline uint8_t VectorMaskR[] = {
+     0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00, 0xFF,
+ };
+ 
+-inline uint8_t VectorShiftTableL[] = {
++alignas(16) inline constexpr uint8_t VectorShiftTableL[] = {  // JabulaniNX (big9e): constexpr, so the compiler keeps the masks in registers (a non-const table is reloaded after every store)
+     0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00,
+     0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,
+     0x11, 0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02,
+@@ -93,7 +107,7 @@ inline uint8_t VectorShiftTableL[] = {
+     0x1E, 0x1D, 0x1C, 0x1B, 0x1A, 0x19, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x10, 0x0F,
+ };
+ 
+-inline uint8_t VectorShiftTableR[] = {
++alignas(16) inline constexpr uint8_t VectorShiftTableR[] = {  // JabulaniNX (big9e): constexpr, so the compiler keeps the masks in registers (a non-const table is reloaded after every store)
+     0x1F, 0x1E, 0x1D, 0x1C, 0x1B, 0x1A, 0x19, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x10,
+     0x1E, 0x1D, 0x1C, 0x1B, 0x1A, 0x19, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x10, 0x0F,
+     0x1D, 0x1C, 0x1B, 0x1A, 0x19, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x10, 0x0F, 0x0E,
+diff --git a/sdk/src/codegen/config.cpp b/sdk/src/codegen/config.cpp
+index 4d1ca5b3..84900bb2 100644
+--- a/sdk/src/codegen/config.cpp
++++ b/sdk/src/codegen/config.cpp
+@@ -476,6 +476,18 @@ void ApplyToml(const toml::table& toml, RecompilerConfig& cfg, const std::string
+     }
+   }
+ 
++  // non_volatile_as_local_only -> nonVolatileLocalOnly: [addr, ...] (JabulaniNX, 2026-12-23: the allowlist)
++  if (auto onlyArray = toml["non_volatile_as_local_only"].as_array()) {
++    for (auto& entry : *onlyArray) {
++      auto value = entry.value<int64_t>();
++      if (!value) {
++        REXCODEGEN_ERROR("non_volatile_as_local_only: expected function addresses");
++        continue;
++      }
++      cfg.nonVolatileLocalOnly.insert(static_cast<uint32_t>(*value));
++    }
++  }
++
+   // non_volatile_as_local_keep -> nonVolatileKeep*: ["v64-v77", "v92", "r30", ...]
+   if (auto keepRegs = toml["non_volatile_as_local_keep"].as_array()) {
+     for (auto& entry : *keepRegs) {

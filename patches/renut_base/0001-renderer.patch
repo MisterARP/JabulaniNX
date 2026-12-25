@@ -1,0 +1,867 @@
+diff --git a/app/src/renut_engine/gpu/backend/render_thread.cpp b/app/src/renut_engine/gpu/backend/render_thread.cpp
+index 0b638a08..f92793a2 100644
+--- a/app/src/renut_engine/gpu/backend/render_thread.cpp
++++ b/app/src/renut_engine/gpu/backend/render_thread.cpp
+@@ -149,7 +149,7 @@ extern "C" void RexSwitchWakeAddress(volatile uint32_t* word, int32_t count);
+ #endif
+ 
+ namespace renut::gpu {
+-void SettleExportsForFence();  // port 170: render/draw.cpp (banjo_fence_waits_exports)
++void SettleExportsForFence(); namespace kick_timing { uint64_t Now(); void Add(int kind, uint64_t start); }  // port 170: render/draw.cpp (banjo_fence_waits_exports); kick_timing: JabulaniNX (2026-12-23), end of video.cpp
+ }
+ 
+ namespace renut::gpu::render_thread {
+@@ -570,7 +570,7 @@ void Execute(Item &item) {
+   ::renut::gpu::census::Scope census_scope(::renut::gpu::census::kRunItem);  // blur-nx (2026-11-17)
+   if (item.plain) {  // ssasr-nx (2026-11-26, batch 4 #1)
+     if (item.locked) {
+-      std::lock_guard lock(State().mutex);
++      const uint64_t kick_t0 = ::renut::gpu::kick_timing::Now(); std::lock_guard lock(State().mutex); ::renut::gpu::kick_timing::Add(0, kick_t0);
+       item.plain(item.arg);
+     } else {
+       item.plain(item.arg);
+@@ -578,7 +578,7 @@ void Execute(Item &item) {
+     return;
+   }
+   if (item.locked) {
+-    std::lock_guard lock(State().mutex);
++    const uint64_t kick_t0 = ::renut::gpu::kick_timing::Now(); std::lock_guard lock(State().mutex); ::renut::gpu::kick_timing::Add(0, kick_t0);
+     (*item.work)();
+   } else {
+     (*item.work)();
+@@ -724,7 +724,7 @@ void RunRing() {
+         const Item &next = g_ring[pos & (kRingSlots - 1)].item;
+         if (next.plain && next.locked) {
+           if (!held.owns_lock()) {
+-            held = std::unique_lock<std::mutex>(State().mutex);
++            const uint64_t kick_t0 = ::renut::gpu::kick_timing::Now(); held = std::unique_lock<std::mutex>(State().mutex); ::renut::gpu::kick_timing::Add(0, kick_t0);
+             held_items = 0;
+           }
+           continue;  // (the while's test: RingReady(pos), true)
+@@ -2332,3 +2332,14 @@ void Stop() {
+ }
+ 
+ } // namespace renut::gpu::render_thread
++
++// JabulaniNX (2026-12-24, jnx_exposure_readback_lag; d3d/hooks/resource.cpp): what Drain does before it waits (the
++// calling thread's open run and the ring's pushes handed on), without the wait: a lock that waits for an older frame's
++// readback needs the items already queued to reach the render thread, not the render thread to catch up.
++namespace renut::gpu::render_thread {
++extern "C" void JnxRenderThreadPublish() {
++  BeforePush();
++  FlushRunIfOwner();
++  DrainSubmit();
++}
++}  // namespace renut::gpu::render_thread
+diff --git a/app/src/renut_engine/gpu/backend/video.cpp b/app/src/renut_engine/gpu/backend/video.cpp
+index 1ce04c39..7de1e592 100644
+--- a/app/src/renut_engine/gpu/backend/video.cpp
++++ b/app/src/renut_engine/gpu/backend/video.cpp
+@@ -203,7 +203,7 @@ REXCVAR_DEFINE_BOOL(pacman_renut_double_buffer, false, "PacMan/Renderer",
+                     "waits a whole one. Takes effect at start")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
+-namespace renut::gpu {
++namespace renut::gpu { namespace kick_timing { uint64_t Now(); void Add(int kind, uint64_t start); }  // JabulaniNX (2026-12-23): end of video.cpp
+ 
+ bool PreshaderRcpWanted();  // port 532: render/draw.cpp (ssasr_gpu_preshader_rcp)
+ 
+@@ -1942,10 +1942,10 @@ void Video::KickLocked() {
+   // The list ended at the last kick: its memory is clean (its ranges were handed off then).
+   if (s.pending_list) {
+     if (detail::UseRingCleaner())
+-      detail::RingCleaner::Instance().Wait(s.pending_ticket);
++    { const uint64_t kick_t0 = kick_timing::Now(); detail::RingCleaner::Instance().Wait(s.pending_ticket); kick_timing::Add(1, kick_t0); }
+     else
+       s.uploads[cur].Publish();
+-    render_thread::KickCopiesWait(UINT64_MAX);  // pgr4-nx (A/B 526): its fetch copies made and cleaned
++    { const uint64_t kick_t0 = kick_timing::Now(); render_thread::KickCopiesWait(UINT64_MAX); kick_timing::Add(2, kick_t0); }  // pgr4-nx (A/B 526): its fetch copies made and cleaned
+     const plume::RenderCommandList *lists[] = {s.pending_list};
+     // banjo-nx (2026-10-20, banjo_deko3d_latency_trim): a fence for each kick submission, how far the GPU has got.
+     plume::RenderCommandFence *fence = nullptr;
+@@ -2273,3 +2273,65 @@ bool Video::UploadRGBA8Locked(plume::RenderTexture *texture, uint32_t width, uin
+ }
+ 
+ } // namespace renut::gpu
++
++// JabulaniNX (2026-12-23, the console profile of big6: renut render blocked on State().mutex in 5.5 % of its 2 ms
++// samples, and Video::KickLocked waits for the ring cleaner and the kick copies while it holds that mutex): how long
++// each wait lasts. renut_kick_timing (on with jnx_analisis): the render thread's waits for State().mutex before a locked
++// item, and KickLocked's RingCleaner::Wait and KickCopiesWait, each summed with its count and longest; a line every
++// 10 s. Off: Now() returns 0 and Add() nothing (one flag read a locked item).
++REXCVAR_DEFINE_BOOL(renut_kick_timing, false, "Renut",
++                    "Measures how long Renut's render thread waits for the renderer's mutex before each locked item, "
++                    "and Video::KickLocked's waits for the ring cleaner and the kick copies; a [kick timing] line every "
++                    "10 s. A measurement (jnx_analisis turns it on); false: nothing measured");
++
++namespace renut::gpu::kick_timing {
++namespace {
++struct Kind {
++  std::atomic<uint64_t> count{0}, total_ns{0}, max_ns{0};
++};
++Kind g_kinds[3];
++std::atomic<int64_t> g_report_s{0};
++uint64_t NowNs() {
++  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++void Report(uint64_t now_ns) {
++  const int64_t now_s = int64_t(now_ns / 1000000000ull);
++  int64_t last = g_report_s.load(std::memory_order_relaxed);
++  if (last == 0) {
++    g_report_s.compare_exchange_strong(last, now_s);
++    return;
++  }
++  if (now_s - last < 10 || !g_report_s.compare_exchange_strong(last, now_s))
++    return;
++  static const char *const kNames[3] = {"mutex before a locked item", "KickLocked RingCleaner::Wait",
++                                        "KickLocked KickCopiesWait"};
++  std::string line = fmt::format("[renut] [kick timing] {} s:", now_s - last);
++  for (int k = 0; k < 3; ++k) {
++    const uint64_t n = g_kinds[k].count.exchange(0), t = g_kinds[k].total_ns.exchange(0),
++                   m = g_kinds[k].max_ns.exchange(0);
++    line += fmt::format(" {} {} waits, {:.2f} ms in all ({:.1f} us each, longest {:.1f} us);", kNames[k], n, t / 1e6,
++                        n ? t / 1e3 / double(n) : 0.0, m / 1e3);
++  }
++  RGPU_INFO("{}", line);
++}
++}  // namespace
++
++uint64_t Now() {
++  return REXCVAR_GET(renut_kick_timing) ? (NowNs() | 1u) : 0;
++}
++
++void Add(int kind, uint64_t start) {
++  if (!start || kind < 0 || kind > 2)
++    return;
++  const uint64_t now = NowNs(), d = now > start ? now - start : 0;
++  Kind &k = g_kinds[kind];
++  k.count.fetch_add(1, std::memory_order_relaxed);
++  k.total_ns.fetch_add(d, std::memory_order_relaxed);
++  uint64_t m = k.max_ns.load(std::memory_order_relaxed);
++  while (d > m && !k.max_ns.compare_exchange_weak(m, d, std::memory_order_relaxed)) {
++  }
++  if (kind >= 0)  // JabulaniNX 2026-12-24: every kind reports (the census run had kind 0 alone: no line ever)
++    Report(now);
++}
++}  // namespace renut::gpu::kick_timing
+diff --git a/app/src/renut_engine/gpu/banjo_renut_tuning.cpp b/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
+index 61549212..5b7615ef 100644
+--- a/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
++++ b/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
+@@ -2129,7 +2129,7 @@ void StatsGameFrame() {
+     REXLOG_INFO("[renut] {}", deko3d::Report());
+ #endif
+   REXLOG_INFO("[renut] {}", renut::frame_stats::WaitReport());  // blur-nx (2026-11-13, #37's census)
+-  REXLOG_INFO("[renut] {}", renut::frame_stats::PacingReport());  // blur-nx (2026-11-18, for 1 % lows)
++  REXLOG_INFO("[renut] {}", renut::frame_stats::PacingReport()); if (g_hash_census) HashSiteReport();  // blur-nx (2026-11-18, for 1 % lows); JabulaniNX big7: the hash census (one line: the lines below keep their PGO profile; 2026-12-24: it had ended up behind this comment)
+   {  // blur-nx (2026-11-13, #47's census; banjo_renut_lean_diagnostics' draws)
+     const uint64_t draws = g_const_draws.exchange(0, std::memory_order_relaxed);
+     const uint64_t regs = g_const_registers.exchange(0, std::memory_order_relaxed);
+@@ -3337,7 +3337,7 @@ int DiagBuildDelayMs() {
+ }
+ 
+ 
+-uint64_t PmullHash(const void *data, size_t size, uint64_t seed) {
++[[gnu::noinline]] uint64_t PmullHash(const void *data, size_t size, uint64_t seed) { if (g_hash_census) [[unlikely]] return PmullHashCounted(data, size, seed, __builtin_return_address(0));
+ #if BANJO_PMULL_FINGERPRINT
+   return pmull_fingerprint::Fingerprint(static_cast<const uint8_t *>(data), size, seed);
+ #else
+@@ -3616,7 +3616,7 @@ void BeforeDeviceCreated() {
+                                 REXCVAR_GET(banjo_renut_textures_reserve_mb), REXCVAR_GET(banjo_renut_stream_cache_mb),
+                                 REXCVAR_GET(banjo_renut_stream_cache_idle_s), REXCVAR_GET(banjo_renut_upload_trim_frames))
+                   : std::string());
+-  if (pmull_fingerprint::kAvailable && EnhancementActive(EnhancementGroup::kCpu, REXCVAR_GET(banjo_renut_pmull_hash))) {
++  LatchHashCensus(); if (pmull_fingerprint::kAvailable && EnhancementActive(EnhancementGroup::kCpu, REXCVAR_GET(banjo_renut_pmull_hash))) {
+     g_pmull_hash = PmullSelfTest();
+     REXLOG_INFO("[renut] content hashes: {}", g_pmull_hash ? "PMULL CRC-64 (banjo_renut_pmull_hash)"
+                                                            : "XXH3 (the PMULL self-test FAILED)");
+@@ -4036,3 +4036,99 @@ std::string Report(double seconds) {
+   return line;
+ }
+ }  // namespace renut::gpu::host_batch
++
++// JabulaniNX big7 (2026-12-22): banjo_renut_hash_census, the content hashes (PmullHash, the inline ContentHash64's
++// out-of-line part; noinline so its return address is the caller's site) counted by call site: calls, bytes, time
++// (CNTPCT, 19.2 MHz); the top 12 in the 10 s report as run-time addresses with PmullHash's own (its ELF address minus
++// it is the image base: addr2line). Here at the end of the file, and the hooks above each on an existing line, so the
++// file's other functions keep their line numbers and their PGO profile. Off: one branch in PmullHash.
++#include <array>
++#include <cstring>
++namespace banjo::renut_gpu {
++bool g_hash_census = false;
++}  // namespace banjo::renut_gpu
++REXCVAR_DEFINE_BOOL(banjo_renut_hash_census, false, "Banjo/Diagnostics",
++                    "Renut's content hashes counted by call site (calls, bytes, time), the top 12 in the 10 s report")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++namespace banjo::renut_gpu {
++namespace {
++struct HashSite {
++  std::atomic<uintptr_t> site{0};
++  std::atomic<uint64_t> calls{0}, bytes{0}, ticks{0};
++};
++std::array<HashSite, 64> g_hash_sites;
++std::atomic<uint64_t> g_hash_other_calls{0}, g_hash_other_ticks{0};
++inline uint64_t HashTicks() {
++#if defined(__aarch64__)
++  uint64_t v;
++  __asm__ __volatile__("mrs %0, cntpct_el0" : "=r"(v));  // (libnx armGetSystemTick: cntvct_el0 traps at EL0 on Horizon)
++  return v;
++#else
++  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch()).count() * 192 / 10000);
++#endif
++}
++}  // namespace
++
++void LatchHashCensus() {
++  g_hash_census = REXCVAR_GET(banjo_renut_hash_census);
++}
++
++[[gnu::noinline]] uint64_t PmullHashCounted(const void *data, size_t size, uint64_t seed, void *ret) {
++  const uint64_t t0 = HashTicks();
++#if BANJO_PMULL_FINGERPRINT
++  const uint64_t h = pmull_fingerprint::Fingerprint(static_cast<const uint8_t *>(data), size, seed);
++#else
++  const uint64_t h = XXH3_64bits_withSeed(data, size, seed);
++#endif
++  const uint64_t dt = HashTicks() - t0;
++  const uintptr_t site = reinterpret_cast<uintptr_t>(ret);
++  for (HashSite &s : g_hash_sites) {
++    uintptr_t cur = s.site.load(std::memory_order_acquire);
++    if (cur == 0 && s.site.compare_exchange_strong(cur, site, std::memory_order_acq_rel))
++      cur = site;
++    if (cur == site) {
++      s.calls.fetch_add(1, std::memory_order_relaxed);
++      s.bytes.fetch_add(size, std::memory_order_relaxed);
++      s.ticks.fetch_add(dt, std::memory_order_relaxed);
++      return h;
++    }
++  }
++  g_hash_other_calls.fetch_add(1, std::memory_order_relaxed);
++  g_hash_other_ticks.fetch_add(dt, std::memory_order_relaxed);
++  return h;
++}
++
++void HashSiteReport() {
++  struct Row {
++    uintptr_t site;
++    uint64_t calls, bytes, ticks;
++  };
++  std::vector<Row> rows;
++  uint64_t all_ticks = 0;
++  for (HashSite &s : g_hash_sites) {
++    const uintptr_t site = s.site.load(std::memory_order_acquire);
++    if (!site)
++      break;
++    Row r{site, s.calls.exchange(0, std::memory_order_relaxed), s.bytes.exchange(0, std::memory_order_relaxed),
++          s.ticks.exchange(0, std::memory_order_relaxed)};
++    all_ticks += r.ticks;
++    if (r.calls)
++      rows.push_back(r);
++  }
++  const uint64_t other_calls = g_hash_other_calls.exchange(0, std::memory_order_relaxed);
++  const uint64_t other_ticks = g_hash_other_ticks.exchange(0, std::memory_order_relaxed);
++  all_ticks += other_ticks;
++  std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.ticks > b.ticks; });
++  std::string text;
++  for (size_t i = 0; i < rows.size() && i < 12; ++i) {
++    const Row &r = rows[i];
++    text += fmt::format("{}0x{:x} {} calls {:.1f} KB {:.2f} ms", i ? "; " : "", r.site, r.calls,
++                        double(r.bytes) / 1024.0, double(r.ticks) / 19200.0);
++  }
++  REXLOG_INFO("[renut] content hashes by call site (banjo_renut_hash_census; PmullHash at 0x{:x}), 10 s: {:.1f} ms in "
++              "all ({} calls past the table, {:.2f} ms); {}",
++              reinterpret_cast<uintptr_t>(&PmullHash), double(all_ticks) / 19200.0, other_calls,
++              double(other_ticks) / 19200.0, text);
++}
++}  // namespace banjo::renut_gpu
+diff --git a/app/src/renut_engine/gpu/banjo_renut_tuning.h b/app/src/renut_engine/gpu/banjo_renut_tuning.h
+index 6749c5aa..e4dd2882 100644
+--- a/app/src/renut_engine/gpu/banjo_renut_tuning.h
++++ b/app/src/renut_engine/gpu/banjo_renut_tuning.h
+@@ -942,7 +942,7 @@ extern bool g_workload_on;  // deadpool_switch_profiler_counters, latched once (
+ 
+ // banjo_renut_pmull_hash: chosen once, before the renderer's first draw (BeforeDeviceCreated), after a self-test.
+ extern bool g_pmull_hash;
+-uint64_t PmullHash(const void *data, size_t size, uint64_t seed);
++uint64_t PmullHash(const void *data, size_t size, uint64_t seed);  /* JabulaniNX big7, banjo_renut_hash_census: */ extern bool g_hash_census; void LatchHashCensus(); void HashSiteReport(); uint64_t PmullHashCounted(const void *data, size_t size, uint64_t seed, void *ret);
+ 
+ // The content hash of guest data: only ever compared with hashes this function made in the same session.
+ inline uint64_t ContentHash64(const void *data, size_t size, uint64_t seed = 0) {
+diff --git a/app/src/renut_engine/gpu/d3d/hooks/device.cpp b/app/src/renut_engine/gpu/d3d/hooks/device.cpp
+index 3fae84ab..05a06346 100644
+--- a/app/src/renut_engine/gpu/d3d/hooks/device.cpp
++++ b/app/src/renut_engine/gpu/d3d/hooks/device.cpp
+@@ -1041,7 +1041,11 @@ void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
+ // The frame goes to the render thread, which presents it; the game thread
+ // goes on with the next one, waiting only when it is more than
+ // render_thread::kMaxFramesAhead ahead.
++// jabulaninx (2026-12-17): the frame cap (vd_swap_min_interval_us, sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp).
++extern "C" void RexPaceGuestSwap();
++
+ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 parameters) {
++  RexPaceGuestSwap();  // jabulaninx: the frame cap; this frame's swap waits for its deadline (0 = off)
+   // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_core_layout, the Switch): once, the guest main thread alone on core 0,
+   // the other guest threads on cores 1-2 (preferring 2: the render thread is pinned to core 1 at a higher priority).
+   // Before, every guest thread could run on any core, time-sliced at their priority (0x3B).
+diff --git a/app/src/renut_engine/gpu/d3d/hooks/resource.cpp b/app/src/renut_engine/gpu/d3d/hooks/resource.cpp
+index 3789a0b3..0f235e39 100644
+--- a/app/src/renut_engine/gpu/d3d/hooks/resource.cpp
++++ b/app/src/renut_engine/gpu/d3d/hooks/resource.cpp
+@@ -784,7 +784,7 @@ u32 D3DVertexBuffer_Lock_hook(u32 buffer, u32 /*offset*/, u32 /*size*/, u32 flag
+ u32 D3DIndexBuffer_Lock_hook(u32 buffer, u32 /*offset*/, u32 /*size*/, u32 flags) {
+   const u32 base = LoadU32(buffer + 0x18);
+   return LockResource(buffer, 0, base, 0, base, LoadU32(buffer + 0x1C), flags | 2);
+-}
++} extern "C" uint64_t JnxLockTick(); extern "C" void JnxLockGpu(uint64_t); extern "C" void JnxLockDrain(uint64_t); bool JnxExposureLagLock(u32, u32, u32, u32, bool, u32, u8 *, u32); void JnxExposureCompare(u32, const u32 *, u32);  // JabulaniNX: lock readback waits, jnx_exposure_readback_lag (end of file)
+ 
+ // Port 618 (f3-nx v1.0.0 / v1.0.1, YottaImoto/F3NX 5c276b60, its resource.cpp; the save thumbnails; f3_resolve_lock_readback,
+ // textures.cpp, off): Fallout 3 resolves the frame into its "Screenshot RT" texture and locks the texture's surface
+@@ -826,7 +826,7 @@ void ReadBackResolvedForLock(u32 texture) {
+   // After the draws and the resolve queued before the lock.
+   if (device)
+     FlushDeferredVertices(device);
+-  RunReadyCallbacks();
++  RunReadyCallbacks(); if (JnxExposureLagLock(texture, width, height, fetch.Endian(), fetch.Tiled(), layout.pitch_texels, dest, level_bytes)) return;  // JabulaniNX: jnx_exposure_readback_lag (off: false at once)
+   struct Readback {
+     u32 texture = 0, width = 0, height = 0;
+     std::vector<u32> words;
+@@ -837,9 +837,9 @@ void ReadBackResolvedForLock(u32 texture) {
+   readback->width = width;
+   readback->height = height;
+   render_thread::Queue([readback] {
+-    readback->done = ReadResolvedTextureLocked(readback->texture, readback->width, readback->height, readback->words);
++    const uint64_t t0 = JnxLockTick(); readback->done = ReadResolvedTextureLocked(readback->texture, readback->width, readback->height, readback->words); JnxLockGpu(t0);
+   });
+-  render_thread::Drain();
++  const uint64_t jnx_t0 = JnxLockTick(); render_thread::Drain(); JnxLockDrain(jnx_t0);  // JabulaniNX: timed with jnx_slow_frame_log
+   // Once per resolve: its next resolve notes it again (a texture freed and its address reused is not read back for a
+   // resolve of the old one).
+   ForgetResolvedTextureVa(texture);
+@@ -866,7 +866,7 @@ void ReadBackResolvedForLock(u32 texture) {
+       std::memcpy(dest + at, &v, 4);
+     }
+   }
+-  static std::atomic<uint32_t> logged{0};
++  JnxExposureCompare(texture, readback->words.data(), u32(readback->words.size())); static std::atomic<uint32_t> logged{0};  // JabulaniNX: jnx_exposure_readback_compare
+   if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+     RGPU_INFO("[thumbnail] resolved texture {:08X} read back for a CPU lock: {}x{} ({}, pitch {}, endian {}), first "
+               "pixel {:08X}, {} pixels outside the level skipped (f3_resolve_lock_readback)", texture, readback->width,
+@@ -1946,3 +1946,253 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_8263DCA8, GetGpuTextureDimensions_hook);  // D3D_G
+ BANJO_RENUT_HOOK(sub_824D0788, BlockSizeOfGpuFormat_hook);  // D3D_BlockSizeOfGpuFormat  // katamari-nx: N&B sub_821D70A8, signature 1.00 (next 0.26)
+ BANJO_RENUT_HOOK(sub_824D08A8, AlignTextureDimensions_hook);  // D3D_AlignTextureDimensions  // katamari-nx: N&B sub_821D7140, signature 1.00 (next 0.29)
+ BANJO_RENUT_HOOK(sub_824D0D38, GetMipTailLevelOffsetCoords_hook);  // D3D_GetMipTailLevelOffsetCoords  // katamari-nx: N&B sub_8263DD48, signature 0.95 (next 0.28)
++
++// JabulaniNX (2026-12-24, the walk-out at 18-19 fps whatever the clocks): f3_resolve_lock_readback (on in JabulaniNX's
++// toml: the stadium lights' exposure, a 1x1 resolve the game locks every frame in the cutscene cameras) drains the render
++// queue and waits for the GPU at each lock, with the game's thread blocked. With jnx_slow_frame_log (any value but 0),
++// every 10 s: the locks read back, the game thread's time in the drain (queue + GPU) and the render thread's time in the
++// GPU wait itself ([lock readback]). Off: one load and a branch at each lock.
++namespace {
++std::atomic<int> g_jnx_lock_state{0};  // 0: not read yet, 1: on, 2: off
++std::atomic<uint64_t> g_jnx_lock_count{0}, g_jnx_lock_drain{0}, g_jnx_lock_gpu{0}, g_jnx_lock_drain_max{0},
++    g_jnx_lock_window{0};
++bool JnxLockOn() {
++  int state = g_jnx_lock_state.load(std::memory_order_relaxed);
++  if (state == 0) {
++    const std::string value = rex::cvar::GetFlagByName("jnx_slow_frame_log");
++    state = (!value.empty() && value != "0") ? 1 : 2;
++    g_jnx_lock_state.store(state, std::memory_order_relaxed);
++  }
++  return state == 1;
++}
++uint64_t JnxNowUs() {
++  return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++}  // namespace
++extern "C" uint64_t JnxLockTick() { return JnxLockOn() ? JnxNowUs() : 0; }
++extern "C" void JnxLockGpu(uint64_t t0) {
++  if (t0) g_jnx_lock_gpu.fetch_add(JnxNowUs() - t0, std::memory_order_relaxed);
++}
++extern "C" void JnxLockDrain(uint64_t t0) {
++  if (!t0) return;
++  const uint64_t now = JnxNowUs(), waited = now - t0;
++  g_jnx_lock_count.fetch_add(1, std::memory_order_relaxed);
++  g_jnx_lock_drain.fetch_add(waited, std::memory_order_relaxed);
++  uint64_t max = g_jnx_lock_drain_max.load(std::memory_order_relaxed);
++  while (waited > max && !g_jnx_lock_drain_max.compare_exchange_weak(max, waited, std::memory_order_relaxed)) {
++  }
++  uint64_t window = g_jnx_lock_window.load(std::memory_order_relaxed);
++  if (window == 0) {
++    g_jnx_lock_window.compare_exchange_strong(window, now, std::memory_order_relaxed);
++    return;
++  }
++  if (now - window < 10000000 || !g_jnx_lock_window.compare_exchange_strong(window, now, std::memory_order_relaxed))
++    return;
++  const uint64_t count = g_jnx_lock_count.exchange(0, std::memory_order_relaxed);
++  const uint64_t drain = g_jnx_lock_drain.exchange(0, std::memory_order_relaxed);
++  const uint64_t gpu = g_jnx_lock_gpu.exchange(0, std::memory_order_relaxed);
++  const uint64_t longest = g_jnx_lock_drain_max.exchange(0, std::memory_order_relaxed);
++  const double seconds = double(now - window) / 1e6;
++  RGPU_INFO("[lock readback] {:.1f} s: {} locks read back (f3_resolve_lock_readback), the locking thread blocked "
++            "{:.1f} ms in all ({:.2f} ms each, longest {:.2f}), of which the GPU wait {:.1f} ms; {:.1f} ms a second",
++            seconds, count, drain / 1000.0, count ? drain / 1000.0 / count : 0.0, longest / 1000.0, gpu / 1000.0,
++            drain / 1000.0 / seconds);
++}
++
++// JabulaniNX (2026-12-24; the walk-out at 18-19 fps): jnx_exposure_readback_lag = L (0: off; 2-4). The game locks its
++// 1x1 exposure texture (BB11E4C0, a resolve of the scene's luminance) once a frame in the cutscene cameras, and
++// f3_resolve_lock_readback answers each lock with a drain and a GPU wait (above). With L set, each lock records the same
++// read into the frame's command list (JnxExposureRecordLocked, draw.cpp: the synchronous read's own compute pass, so
++// the same bytes in the same order) and is answered with the words of the lock L locks before, of the same texture: a
++// fixed age, never a newer one then an older one, never a partial or empty one. The value of lock N - L is complete
++// once its frame slot's fence has been waited for on the render thread; with L >= 2 the items that get it there are
++// already queued at lock N, so the lock waits (up to 100 ms, without a drain) only when the render thread is behind.
++// The synchronous read is kept for: the first L locks, a lock more than 250 ms after the one before (a load or a menu),
++// a texture larger than 16x16, a readback not complete within 100 ms. jnx_exposure_readback_compare (with L): the lock
++// is still answered synchronously (nothing on screen changes) and the lagged value it would have had is compared with
++// it ([exposure lag], every 10 s: how often and by how much a channel differs). Every 10 s with L: locks answered
++// lagged, waits, and the synchronous fallbacks by cause.
++#include <condition_variable>  // JabulaniNX: the lagged exposure readback
++#include <cstdlib>
++
++REXCVAR_DEFINE_INT32(jnx_exposure_readback_lag, 0, "JabulaniNX",
++                     "f3_resolve_lock_readback: a lock of a small resolved texture (the exposure, 1x1) answered with the "
++                     "value of the lock this many locks before, read back without a drain or a GPU wait (0: the "
++                     "synchronous read; 1 counts as 2, the least that needs no wait for the current frame)")
++    .range(0, 4)
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_BOOL(jnx_exposure_readback_compare, false, "JabulaniNX",
++                    "With jnx_exposure_readback_lag: the lock still answered synchronously, and the lagged value it "
++                    "would have had compared with it every 10 s ([exposure lag]); measurement only")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++
++extern "C" bool JnxExposureRecordLocked(uint32_t texture_va, uint32_t width, uint32_t height, uint64_t seq);
++extern "C" void JnxRenderThreadPublish();
++
++namespace {
++struct JnxExposureValue {
++  uint64_t seq = 0;
++  uint32_t count = 0;
++  uint32_t words[16 * 16] = {};
++};
++struct JnxExposureTexture {
++  uint64_t seq = 0;            // locks so far
++  uint64_t history_from = 1;   // the first lock of the current run (after a gap)
++  int64_t last_us = 0;
++  JnxExposureValue ring[8];    // published values, by seq % 8
++};
++std::mutex g_jnx_exp_mutex;
++std::condition_variable g_jnx_exp_cv;
++std::unordered_map<uint32_t, JnxExposureTexture> g_jnx_exp;
++struct JnxExposureStats {
++  uint64_t lagged = 0, waited = 0, wait_us = 0, first = 0, gap = 0, size = 0, timeout = 0, compared = 0, differ = 0,
++           max_diff = 0, sum_diff = 0, window_us = 0;
++} g_jnx_exp_stats;
++// Compare mode: the lagged value the current lock would have had (game thread only: locks come from one thread).
++JnxExposureValue g_jnx_exp_compare;
++bool g_jnx_exp_compare_valid = false;
++
++int JnxExposureLag() {
++  static const int lag = [] {
++    const int v = int(REXCVAR_GET(jnx_exposure_readback_lag));
++    return v <= 0 ? 0 : std::max(v, 2);
++  }();
++  return lag;
++}
++bool JnxExposureCompareOn() {
++  static const bool on = REXCVAR_GET(jnx_exposure_readback_compare);
++  return on;
++}
++int64_t JnxExpNowUs() {
++  return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
++      .count();
++}
++
++void JnxExposureReportLocked(int64_t now) {  // g_jnx_exp_mutex held
++  JnxExposureStats &st = g_jnx_exp_stats;
++  if (st.window_us == 0) {
++    st.window_us = uint64_t(now);
++    return;
++  }
++  if (uint64_t(now) - st.window_us < 10000000)
++    return;
++  const double seconds = double(uint64_t(now) - st.window_us) / 1e6;
++  RGPU_INFO("[exposure lag] {:.1f} s, lag {} locks{}: {} answered lagged, {} waited ({:.1f} ms in all); synchronous "
++            "for: first locks {}, a gap over 250 ms {}, larger than 16x16 {}, not complete in 100 ms {}; compared {}, "
++            "differing {} (largest channel difference {}, mean {:.2f})",
++            seconds, JnxExposureLag(), JnxExposureCompareOn() ? " (compare mode: answered synchronously)" : "",
++            st.lagged, st.waited, st.wait_us / 1000.0, st.first, st.gap, st.size, st.timeout, st.compared, st.differ,
++            st.max_diff, st.differ ? double(st.sum_diff) / double(st.differ) : 0.0);
++  st = JnxExposureStats{};
++  st.window_us = uint64_t(now);
++}
++}  // namespace
++
++// draw.cpp, on the render thread once the readback's frame slot is done.
++extern "C" void JnxExposurePublish(uint32_t texture_va, uint64_t seq, const uint32_t *words, uint32_t count) {
++  {
++    std::lock_guard lock(g_jnx_exp_mutex);
++    auto it = g_jnx_exp.find(texture_va);
++    if (it == g_jnx_exp.end())
++      return;
++    JnxExposureValue &v = it->second.ring[seq % 8];
++    v.seq = seq;
++    v.count = std::min<uint32_t>(count, 16 * 16);
++    std::memcpy(v.words, words, size_t(v.count) * 4);
++  }
++  g_jnx_exp_cv.notify_all();
++}
++
++namespace {
++// Called by ReadBackResolvedForLock once the lock is known to read a resolve back; true when the lock was answered.
++bool JnxExposureLagLock(u32 texture, u32 width, u32 height, u32 endian, bool tiled, u32 pitch_texels, u8 *dest,
++                        u32 level_bytes) {
++  const int lag = JnxExposureLag();
++  if (lag == 0) [[likely]]
++    return false;
++  const int64_t now = JnxExpNowUs();
++  std::unique_lock lock(g_jnx_exp_mutex);
++  JnxExposureStats &st = g_jnx_exp_stats;
++  JnxExposureReportLocked(now);
++  g_jnx_exp_compare_valid = false;
++  if (width * height > 16 * 16) {
++    ++st.size;
++    return false;
++  }
++  JnxExposureTexture &t = g_jnx_exp[texture];
++  const uint64_t seq = ++t.seq;
++  if (t.last_us && now - t.last_us > 250000)
++    t.history_from = seq;
++  if (t.last_us && now - t.last_us > 250000)
++    ++st.gap;
++  t.last_us = now;
++  lock.unlock();
++  // This lock's own read, for the lock lag locks later.
++  render_thread::Queue([texture, width, height, seq] { JnxExposureRecordLocked(texture, width, height, seq); });
++  lock.lock();
++  if (seq < t.history_from + uint64_t(lag)) {
++    ++st.first;
++    return false;
++  }
++  const uint64_t want = seq - uint64_t(lag);
++  const JnxExposureValue &v = t.ring[want % 8];
++  if (v.seq != want) {
++    lock.unlock();
++    JnxRenderThreadPublish();  // the items that complete it are queued: handed on, not waited for
++    lock.lock();
++    const int64_t from = JnxExpNowUs();
++    g_jnx_exp_cv.wait_for(lock, std::chrono::milliseconds(100), [&] { return v.seq == want; });
++    ++st.waited;
++    st.wait_us += uint64_t(JnxExpNowUs() - from);
++    if (v.seq != want) {
++      ++st.timeout;
++      return false;
++    }
++  }
++  if (JnxExposureCompareOn()) {  // measurement: the synchronous read answers, compared at its end
++    g_jnx_exp_compare = v;
++    g_jnx_exp_compare_valid = true;
++    return false;
++  }
++  const uint32_t w = std::min(width, 16u), h = std::min(height, 16u);
++  for (u32 y = 0; y < h; ++y) {
++    for (u32 x = 0; x < w; ++x) {
++      const size_t i = size_t(y) * w + x;
++      if (i >= v.count)
++        continue;
++      const u32 word = thumbnail::GuestPixelWord(v.words[i], endian);
++      const u32 at = tiled ? TiledOffset2D(x, y, pitch_texels, 2) : (y * pitch_texels + x) * 4u;
++      if (uint64_t(at) + 4 <= level_bytes)
++        std::memcpy(dest + at, &word, 4);
++    }
++  }
++  ++st.lagged;
++  lock.unlock();
++  ForgetResolvedTextureVa(texture);  // once per resolve, as the synchronous read
++  return true;
++}
++
++// Compare mode, at the end of the synchronous read: how far the lagged value was from the exact one.
++void JnxExposureCompare(u32 /*texture*/, const u32 *words, u32 count) {
++  if (!g_jnx_exp_compare_valid)
++    return;
++  g_jnx_exp_compare_valid = false;
++  std::lock_guard lock(g_jnx_exp_mutex);
++  JnxExposureStats &st = g_jnx_exp_stats;
++  ++st.compared;
++  uint32_t worst = 0;
++  const uint32_t n = std::min(count, g_jnx_exp_compare.count);
++  for (uint32_t i = 0; i < n; ++i) {
++    for (int c = 0; c < 4; ++c) {
++      const int a = int((words[i] >> (8 * c)) & 0xFF), b = int((g_jnx_exp_compare.words[i] >> (8 * c)) & 0xFF);
++      worst = std::max<uint32_t>(worst, uint32_t(std::abs(a - b)));
++    }
++  }
++  if (worst) {
++    ++st.differ;
++    st.sum_diff += worst;
++    st.max_diff = std::max<uint64_t>(st.max_diff, worst);
++  }
++}
++}  // namespace
+diff --git a/app/src/renut_engine/gpu/render/draw.cpp b/app/src/renut_engine/gpu/render/draw.cpp
+index efed7a1e..66f7b4c6 100644
+--- a/app/src/renut_engine/gpu/render/draw.cpp
++++ b/app/src/renut_engine/gpu/render/draw.cpp
+@@ -25865,7 +25865,7 @@ constexpr u32 kLevelReadbackSide = 128, kLevelReadbackStride = kLevelReadbackSid
+               kLevelReadbackCount = 16, kLevelReadbackGuestBytes = 16 * 1024;
+ std::vector<LevelReadback> g_level_readbacks[kFramesInFlight];
+ plume::RenderBuffer *g_level_readback_buffer[kFramesInFlight] = {};  // kept until exit
+-uint64_t g_level_readbacks_done = 0;
++uint64_t g_level_readbacks_done = 0; REXCVAR_DEFINE_BOOL(renut_level_readback_cached, false, "Renut", "nier_resolve_level_readback's buffer CPU-cached (HOST_CACHED), and at completion only the bytes its copies fill have their cache lines dropped before the read (about 34 KB for one 60x34 copy): the texels were read from uncached memory a load at a time (JabulaniNX 2026-12-23: 9.5 % of renut render, one 80x45 exposure readback a frame). The same bytes, as the GPU wrote them. false: uncached, as before").lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
+ u32 LevelReadbackTexelBytes(plume::RenderFormat format) {
+   switch (format) {
+@@ -25916,7 +25916,7 @@ bool QueueLevelReadbackLocked(VideoState &s, HostSurface *surface, HostTexture *
+   if (!buffer)
+     buffer = s.device
+                  ->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(uint64_t(kLevelReadbackStride) *
+-                                                                        kLevelReadbackCount))
++                                                                        kLevelReadbackCount, REXCVAR_GET(renut_level_readback_cached) ? plume::RenderBufferFlag::HOST_CACHED : plume::RenderBufferFlag::NONE))
+                  .release();
+   if (!buffer)
+     return false;
+@@ -25945,7 +25945,7 @@ void CompleteLevelReadbacksLocked(uint32_t slot) {
+   if (list.empty())
+     return;
+   plume::RenderBuffer *buffer = g_level_readback_buffer[slot];
+-  const plume::RenderRange range(0, uint64_t(kLevelReadbackStride) * kLevelReadbackCount);
++  static const bool cached = REXCVAR_GET(renut_level_readback_cached); uint64_t range_end = uint64_t(kLevelReadbackStride) * kLevelReadbackCount; if (cached) { range_end = 0; for (const LevelReadback &r : list) range_end = std::max<uint64_t>(range_end, uint64_t(r.offset) + (uint64_t(r.host_height - 1) * kLevelReadbackSide + r.host_width) * LevelReadbackTexelBytes(r.format)); } const plume::RenderRange range(0, range_end);
+   if (const auto *data = buffer ? static_cast<const u8 *>(buffer->map(0, &range)) : nullptr) {
+     for (const LevelReadback &r : list) {
+       u8 *guest = GuestPhysicalPtr<u8>(r.guest_pa);
+@@ -26085,8 +26085,8 @@ void QueueResolveReadbackLocked(VideoState &s, HostTexture *dest, uint32_t slice
+   g_bound.framebuffer = nullptr;  // the copy ends any render pass
+ }
+ 
+-void CompleteResolveReadbacksLocked(uint32_t slot) {
+-  CompleteSmallReadbacksLocked(slot);  // ssasr-nx (2026-11-28)
++extern "C" void JnxExposureCompleteLocked(uint32_t slot); void CompleteResolveReadbacksLocked(uint32_t slot) {  // JabulaniNX: (end of file)
++  CompleteSmallReadbacksLocked(slot);  // ssasr-nx (2026-11-28) JnxExposureCompleteLocked(slot);  // JabulaniNX: jnx_exposure_readback_lag
+   CompleteLevelReadbacksLocked(slot);  // port 626 (nier_resolve_level_readback)
+   std::vector<ResolveReadback> &list = g_resolve_readbacks[slot];
+   if (list.empty())
+@@ -32068,3 +32068,111 @@ struct ReadWaitInstall {
+ }  // namespace
+ 
+ } // namespace renut::gpu
++
++// JabulaniNX (2026-12-24; jnx_exposure_readback_lag, d3d/hooks/resource.cpp): the exposure texture's readback without
++// a drain. f3_resolve_lock_readback's lock reads a resolved texture back with SubmitAndWaitLocked, the game's thread
++// blocked until the GPU has done all the frame's work queued so far (the walk-out: once a frame, the frame's CPU and GPU
++// halves one after the other, 18-19 fps). Here the same read (ReadResolvedTextureLocked's compute pass through the
++// texture's raw view, so the same bytes, format and channel order the synchronous read gives) is recorded at the lock
++// into a persistent ring entry, in the frame's own command list; the entry is complete once that frame slot's fence is
++// waited (CompleteResolveReadbacksLocked, a frame or two later on the render thread), and its words are handed to the
++// game's side (JnxExposurePublish, resource.cpp), keyed by the lock's sequence number. Nothing is submitted or waited
++// for here.
++namespace renut::gpu {
++extern "C" void JnxExposurePublish(uint32_t texture_va, uint64_t seq, const uint32_t* words, uint32_t count);
++namespace {
++constexpr uint32_t kJnxExposureRing = 8, kJnxExposureMaxTexels = 16 * 16;
++struct JnxExposureEntry {
++  std::unique_ptr<plume::RenderBuffer> output, readback;
++  std::unique_ptr<plume::RenderDescriptorSet> set;
++  uint32_t texture_va = 0, count = 0;
++  uint64_t seq = 0;
++  bool busy = false;
++};
++JnxExposureEntry g_jnx_exposure[kJnxExposureRing];
++std::vector<uint32_t> g_jnx_exposure_pending[kFramesInFlight];  // ring entries recorded in each frame slot
++}  // namespace
++
++extern "C" bool JnxExposureRecordLocked(uint32_t texture_va, uint32_t width, uint32_t height, uint64_t seq) {
++  auto &s = State();
++  HostTexture *t = FindHostTextureLocked(texture_va);
++  if (!t || !t->texture || !t->gpu_written || t->dimension != TextureDimension::Tex2D || t->stacked || t->words)
++    return false;
++  if (t->host_format != plume::RenderFormat::R8G8B8A8_UNORM && t->host_format != plume::RenderFormat::B8G8R8A8_UNORM)
++    return false;
++  if (!s.target_readback_pipeline || !Video::EnsureCommandListLocked())
++    return false;
++  width = std::min(width, t->width);
++  height = std::min(height, t->height);
++  if (!width || !height || width * height > kJnxExposureMaxTexels)
++    return false;
++  JnxExposureEntry &e = g_jnx_exposure[seq % kJnxExposureRing];
++  if (e.busy)  // still in flight (more than kJnxExposureRing locks in two frames): this lock gets no entry
++    return false;
++  if (!e.output) {
++    const uint64_t bytes = uint64_t(kJnxExposureMaxTexels) * 4;
++    e.output = s.device->createBuffer(plume::RenderBufferDesc::DefaultBuffer(bytes, StorageBufferFlags()));
++    e.readback = s.device->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(bytes));
++    e.set = detail::CreateTargetReadbackSet(s);
++    if (!e.output || !e.readback || !e.set) {
++      e.output.reset();
++      e.readback.reset();
++      e.set.reset();
++      return false;
++    }
++    e.set->setBuffer(0, e.output.get());
++  }
++  SyncBound(s);
++  const uint32_t slot = RawViewSlotLocked(*t);
++  if (slot == kInvalidDescriptor)
++    return false;
++  const uint64_t bytes = uint64_t(width) * height * 4;
++  TransitionTextureLocked(t, plume::RenderTextureLayout::SHADER_READ);
++  plume::RenderCommandList *cmd = s.command_list;
++  g_bound.framebuffer = nullptr;
++  cmd->barriers(plume::RenderBarrierStage::COMPUTE,
++                plume::RenderBufferBarrier(e.output.get(), plume::RenderBufferAccess::WRITE));
++  cmd->setComputePipelineLayout(s.target_readback_layout.get());
++  cmd->setPipeline(s.target_readback_pipeline.get());
++  cmd->setComputeDescriptorSet(s.texture_set.get(), 0);
++  cmd->setComputeDescriptorSet(e.set.get(), 1);
++  TargetReadbackPush push{};
++  push.texture_index = slot;
++  push.width = width;
++  push.height = height;
++  push.scale_numerator = RenderScale::kNumerators[t->scale.code];
++  push.scale_denominator = RenderScale::kDenominators[t->scale.code];
++  cmd->setComputePushConstants(0, &push, 0, sizeof(push));
++  cmd->dispatch((width + 7) / 8, (height + 7) / 8, 1);
++  cmd->barriers(plume::RenderBarrierStage::COPY,
++                plume::RenderBufferBarrier(e.output.get(), plume::RenderBufferAccess::READ));
++  cmd->copyBufferRegion(plume::RenderBufferReference(e.readback.get()), plume::RenderBufferReference(e.output.get()),
++                        bytes);
++  g_bound.pipeline = nullptr;
++  g_bound.layout = false;
++  e.texture_va = texture_va;
++  e.count = width * height;
++  e.seq = seq;
++  e.busy = true;
++  g_jnx_exposure_pending[s.frame].push_back(uint32_t(seq % kJnxExposureRing));
++  return true;
++}
++
++// The frame slot's fence has been waited for: its entries' words are what the GPU wrote.
++extern "C" void JnxExposureCompleteLocked(uint32_t slot) {
++  std::vector<uint32_t> &list = g_jnx_exposure_pending[slot % kFramesInFlight];
++  if (list.empty())
++    return;
++  for (uint32_t index : list) {
++    JnxExposureEntry &e = g_jnx_exposure[index];
++    if (!e.busy)
++      continue;
++    if (const auto *data = static_cast<const uint32_t *>(e.readback->map())) {
++      JnxExposurePublish(e.texture_va, e.seq, data, e.count);
++      e.readback->unmap();
++    }
++    e.busy = false;
++  }
++  list.clear();
++}
++}  // namespace renut::gpu
+diff --git a/app/src/renut_engine/gpu/render/surfaces.cpp b/app/src/renut_engine/gpu/render/surfaces.cpp
+index 78bdecda..61d35be9 100644
+--- a/app/src/renut_engine/gpu/render/surfaces.cpp
++++ b/app/src/renut_engine/gpu/render/surfaces.cpp
+@@ -46,6 +46,11 @@
+ // on in its toml, with banjo_renut_chain_reuse and banjo_deko3d_scanout_handover off (both read the live header:
+ // rehatched-nx turned them off for Angry Birds).
+ // Port 395 (Gears-NX): see MakeUiTarget.
++// jabulaninx (2026-12-18, the owner's request: the whole game at 960x540): on deko3d with a fixed 3D height, the HUD,
++// the menus and the swapchain at that height too (no scale up on the GPU); the console's display scaler stretches the
++// 960x540 layer to the screen. False: the HUD and swapchain at the display's size, as before.
++REXCVAR_DEFINE_BOOL(jnx_display_at_render_height, true, "Banjo/Renut",
++                    "Draw the HUD, menus and swapchain at the fixed 3D height (deko3d, no dynamic resolution)");
+ REXCVAR_DEFINE_BOOL(renut_ui_target_keep, true, "Banjo/Renut",
+                     "The UI target (the HUD drawn at the display's resolution) kept across the composite target's new "
+                     "images while its size, format and samples match (Gears-NX: one made a frame in its cutscenes). "
+@@ -906,6 +911,13 @@ void LatchResolutionScaleLocked() {
+                                     : RenderScale{docked ? RenderScale::kDockedCode : RenderScale::kHandheldCode};
+ #endif
+     (void)render;
++#if defined(PLUME_DEKO3D)
++    // jabulaninx (2026-12-18): everything at the 3D's fixed height (jnx_display_at_render_height).
++    static const bool all_at_render = REXCVAR_GET(jnx_display_at_render_height);
++    const bool at_render = all_at_render && !count && render_scale.code != display_scale.code;
++    if (at_render)
++      display_scale = render_scale;
++#endif
+     g_frames_without_composite = g_composite_seen ? 0 : std::min(g_frames_without_composite + 1, kMenuFrames);
+     g_composite_seen = false;
+     ui = display_scale;
+@@ -915,11 +927,13 @@ void LatchResolutionScaleLocked() {
+ #if defined(PLUME_DEKO3D)
+     // The swapchain at the display's size (from sa2-nx 1.0.3.1): the present scales the frame to it.
+     static int32_t last_display = 0;
+-    if (last_display != display) {
+-      last_display = display;
+-      plume::Deko3DSetSwapChainSize(display == 1080 ? 1920u : 1280u, display == 1080 ? 1080u : 720u);
+-      RGPU_INFO("[renut] {} mode: the swapchain at {}", docked ? "docked" : "handheld",
+-                display == 1080 ? "1920x1080" : "1280x720");
++    const int32_t swap_lines = at_render ? int32_t(::LinesForScaleHeight(chosen)) : display;
++    if (last_display != swap_lines) {
++      last_display = swap_lines;
++      const uint32_t sw = (uint32_t(swap_lines) * 16u / 9u + 1u) & ~1u, sh = uint32_t(swap_lines);
++      plume::Deko3DSetSwapChainSize(sw, sh);
++      RGPU_INFO("[renut] {} mode: the swapchain at {}x{}{}", docked ? "docked" : "handheld", sw, sh,
++                at_render ? " (jnx_display_at_render_height: HUD and menus at the 3D's height)" : "");
+     }
+ #endif
+   }
+@@ -1322,7 +1336,7 @@ void DropTarget(uint64_t key) {
+ // Port 145 (banjo_renut_keep_unused_targets): kept targets unused for kUnusedTargetMs, and the oldest beyond
+ // banjo_renut_kept_targets, go (tw2de_nx: 250 ms and 24; the views a game switches between come back within a frame,
+ // and nothing is kept long enough to matter for memory). Swept every frame too (SweepUnusedTargetsLocked).
+-constexpr int64_t kUnusedTargetMs = 250;
++constexpr int64_t kUnusedTargetMs = 250; extern "C" int64_t JnxKeptTargetMs();  // JabulaniNX: jnx_kept_target_ms (end of file)
+ int64_t TargetNowMs() {
+   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+       .count();
+@@ -1332,7 +1346,7 @@ void SweepUnusedTargets() {
+     return;
+   const int64_t now = TargetNowMs();
+   for (auto it = g_unused_targets.begin(); it != g_unused_targets.end();) {
+-    if (now - it->second > kUnusedTargetMs) {
++    if (now - it->second > JnxKeptTargetMs()) {  // JabulaniNX: kUnusedTargetMs unless jnx_kept_target_ms
+       DropTarget(it->first);
+       it = g_unused_targets.erase(it);
+     } else {
+@@ -2583,3 +2597,19 @@ void S4ForEachSurfaceLocked(void (*fn)(HostSurface *, void *), void *ctx) {
+ }
+ 
+ } // namespace renut::gpu
++
++// JabulaniNX (2026-12-24; the scene cuts' frames, ~90 ms: the 1024x1024 D24S8 depth target B006C7B0, used only by some
++// camera shots, is unused for more than kUnusedTargetMs between them, so each cut destroys and makes it again (and
++// sometimes a 4160 KiB block with it, 4-10 ms on the render thread). jnx_kept_target_ms: an unused target is kept this
++// long instead (still at most banjo_renut_kept_targets of them, and 250 ms again while the memory governor says memory
++// is low). A kept target is the same image that surface had, as the
++// console's EDRAM would keep it: the game clears it at its next use as it does now. 250: as before.
++REXCVAR_DEFINE_INT32(jnx_kept_target_ms, 250, "JabulaniNX",
++                     "How long a render target no surface uses is kept for its next use (banjo_renut_keep_unused_targets; "
++                     "250: as before; e.g. 60000 keeps the scene cuts' depth target between camera shots)")
++    .range(250, 600000)
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++extern "C" int64_t JnxKeptTargetMs() {
++  static const int64_t ms = REXCVAR_GET(jnx_kept_target_ms);
++  return ms > 250 && banjo::renut_gpu::MemoryLow() ? 250 : ms;  // 250: kUnusedTargetMs
++}
+diff --git a/app/src/renut_engine/perf/frame_stats.cpp b/app/src/renut_engine/perf/frame_stats.cpp
+index cf825d63..db2428f8 100644
+--- a/app/src/renut_engine/perf/frame_stats.cpp
++++ b/app/src/renut_engine/perf/frame_stats.cpp
+@@ -23,7 +23,7 @@
+ extern "C" void RexSwitchPerfCount(unsigned id);
+ // asura-nx: a game frame over 45 ms, its interval in system ticks, to the stack profile's "during the hitches"
+ // section (sdk/src/ui/switch_perf.cpp; only Mass Effect's native renderer reported them before; a stub on the PC).
+-extern "C" void RexSwitchPerfHitch(uint64_t start, uint64_t end);
++extern "C" void RexSwitchPerfHitch(uint64_t start, uint64_t end); extern "C" void RexSwitchSlowFrameNote(uint64_t now_tick, const double* wait4, double render_ms, double gpu_ms);  // JabulaniNX
+ #if REX_PLATFORM_SWITCH
+ static inline uint64_t ReadSystemTick() {
+   uint64_t tick;
+@@ -236,7 +236,7 @@ void OnGameFrame() {
+   }
+   s.last_frame = now;
+ #if REX_PLATFORM_SWITCH
+-  s.last_frame_tick = now_tick;
++  s.last_frame_tick = now_tick; RexSwitchSlowFrameNote(now_tick, s.frame_wait, s.frame_render, s.frame_gpu);  // JabulaniNX: jnx_slow_frame_log
+ #endif
+   s.game_thread = std::this_thread::get_id();
+   std::fill(s.frame_wait, s.frame_wait + 4, 0.0);

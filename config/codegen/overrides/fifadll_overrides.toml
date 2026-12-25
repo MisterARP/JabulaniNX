@@ -5,7 +5,77 @@
 
 indirect_calls = []
 
+# The register diet (2026-12-17, the owner's choice for match FPS): the codegen keys renut_nx_ultimate_base's
+# app/renut_config.toml uses (that file carries the reasoning and the console measurements for each). The first group
+# changes how the C++ is written, not what the guest sees.
+# Off again (2026-12-17): both console tries (all of it; the first group alone) started unreliably and the first
+# group gained nothing measurable. Kept for the next try.
+# cr_as_local = true
+# ctr_as_local = true
+# xer_as_local = true
+# reserved_as_local = true
+# skip_msr = true
+# dform_disp_split = true
+# fctiwz_inline = true
+# fcti_inline = true
+# dcbt_prefetch = true
+# rotate_word_shifts = true
+# fp_compares_modeless = true
+# fp_mode_lookahead = true
+# fp_mode_lookahead_past_branch = true
+# fp_copy_pairs = true
+# fp_copy_forwarding = true
+# div_inline = true
+# fp_moves_modeless = true
+# r14-r31, f14-f31, v14-v31 as C++ locals (the __savegprlr / __restgprlr traffic goes away). Audited with
+# tools/read_before_write.py on code generated with it; the split pieces that read a caller's registers are marked
+# share_registers below. v64-v127 stay in ctx everywhere (Katamari's movie codec kept constants there across calls).
+# Off for now (2026-12-17): its first console NRO crashed at random (a garbage pointer in sub_833055E8 four minutes
+# into a match, three later launches dying while loading). NRO A tests the group above alone; this comes back with a
+# stricter audit.
+# non_volatile_as_local = true
+# non_volatile_as_local_keep = ["v64-v127"]
+# setjmp / longjmp by shape (as Katamari's): sub_8283D260 checks a hook word (lwz r0,-13820(r4); bnectr), then saves
+# CR, f14-f31 and r13-r31 into the buffer at r3 (stfd f14,0(r3) ... std r13,152(r3)); sub_8283D530 reloads them
+# from the buffer (mr r7,r3 ...; lfd f14,0(r7)).
+# setjmp_address = 0x8283D260
+# longjmp_address = 0x8283D530
+
 [functions]
+
+# non_volatile_as_local's audit (2026-12-17; tools/read_before_write.py --noreturn=8283D530 of renut_nx_ultimate_base,
+# run on code generated with the option and without these marks): functions that read a non-volatile register or a
+# CR field their caller set up (split pieces and fragments), so they use their caller's registers. Not marked, from
+# the same report: the setjmp call sites (env.* = their saves, handled by the codegen), setjmp itself (its CR
+# packing), and reads whose result does not depend on the value: sub_82658B88 (or r31,r31,r31, a priority hint),
+# sub_8282F740 / sub_8282FAD0 (xor r30,r30,r30), sub_83000848 / sub_8300AE40 (subfe r28,r28,r28: the carry alone).
+"82848484" = { end = 0x82848498, share_registers = true }  # reads cr6 before writing it
+"830A4B18" = { share_registers = true }  # reads r22 before writing it
+"830A9C88" = { share_registers = true }  # reads r29 before writing it
+"830ABB58" = { share_registers = true }  # reads r30 before writing it
+"830AE0A8" = { share_registers = true }  # reads r30 before writing it
+"830AFBA8" = { share_registers = true }  # reads r24 before writing it
+"830B0F50" = { share_registers = true }  # reads r14 r15 r24 r27 before writing it
+"830BF660" = { share_registers = true }  # reads r18 r19 before writing it
+"830C6728" = { share_registers = true }  # reads r30 before writing it
+"830C8498" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r18 r23 r24 r26 before writing it
+"830E8688" = { share_registers = true }  # reads r22 r27 before writing it
+"830ECD28" = { share_registers = true }  # reads r23 r26 before writing it
+"830F8498" = { share_registers = true }  # reads r25 r27 r30 before writing it
+"830F8B78" = { share_registers = true }  # reads r25 r28 r30 before writing it
+"830FECA8" = { share_registers = true }  # reads r24 r26 before writing it
+"83101498" = { share_registers = true }  # reads r28 r29 before writing it
+"831117B8" = { share_registers = true }  # reads r15 r18 r30 r31 before writing it
+"8311CDB8" = { share_registers = true }  # reads r24 r25 r26 before writing it
+"83127ED0" = { share_registers = true }  # reads r29 before writing it
+"83128FD8" = { share_registers = true }  # reads r21 before writing it
+"8312B478" = { share_registers = true }  # reads r31 before writing it
+"8312C348" = { share_registers = true }  # reads r22 before writing it
+"831361A0" = { share_registers = true }  # reads r23 r24 r25 r27 r29 before writing it
+"83136A70" = { share_registers = true }  # reads r14 r15 r22 r24 r28 r29 r30 before writing it
+"83139DA8" = { share_registers = true }  # reads r20 r22 r23 r24 r26 r29 r30 r31 before writing it
+"831614B8" = { share_registers = true }  # reads r26 before writing it
+"83499458" = { share_registers = true }  # reads r28 before writing it
 
 # First code generation (2026-12-16): the analysis stopped on 12 "UnresolvedCall" errors, unconditional
 # `b` tail branches into code that no function claims (none of these addresses is a .pdata start).

@@ -1,0 +1,482 @@
+# JabulaniNX recipe 1: see tools/native/recipe.py
+base c8d868a0fc12f34a313adc338c519dedfce4deb8d49b5b5e27362f5bf66e597f
+final 7658a8810d3d62898125ae35c25d74f1e044ee172ec581a3e622dd1045ca3279
+@ 0 1 98
++// JabulaniNX (2026-12-19, NRO big5): sub_82F97B98, the EA mixer's per-voice DSP (RwAudioCore Dac; log 059: 22.5 % of
++// that thread, which runs at 86-98 % of a core in a match), as a hand version: every register, the 64 vector
++// registers it uses included, in C++ locals instead of the PPCContext in memory (the generated code goes through
++// ctx.vN 2,044 times), the frame's save/restore calls left out, the callees given the volatile registers they read.
++// Its VMX code is already 4-wide SIMD (simde onto NEON): the cost was the register traffic, not the arithmetic.
++// tools/native/hand_from_generated.py wrote the body; the PC harness (tools/native/harness, ABI mode) checked it
++// against the original. jnx_hand_mixer = false in the toml: the recompiled original.
++#include "fifadll_pch.h"
++
++#include "native/jnx_native_prelude.h"
++#include "native/jnx_hand_e5d0.h"
++#include <cmath>
++#include <cstring>
++
++#ifndef JNX_HAND_NAME
++#define JNX_HAND_NAME(name) jnxh_##name
++#endif
++
++namespace {
++inline void StoreReversed16(uint8_t* base, uint32_t ea, const PPCVRegister& v) {
++  simde_mm_storeu_si128((simde__m128i*)REX_RAW_ADDR(ea),
++                        simde_mm_shuffle_epi8(simde_mm_load_si128((const simde__m128i*)v.u8),
++                                              simde_mm_load_si128((const simde__m128i*)VectorMaskL)));
++}
++
++// NRO big6 (2026-12-22): the voice DSP's vlogefp128, 16 of them a voice, are 64 calls to log2f (the recompiler's
++// vlogefp: log2f on each lane), and each call costs more than its own work: the vector registers a call may clobber
++// (v0-v7, v16-v31) live across it go to the stack and back. JnxLog2f is newlib's log2f (devkitA64's libm: ARM's
++// optimized-routines log2f, disassembled from the big6 ELF) inline, for the inputs its main path takes (positive normal
++// floats but 1.0): the same double operations in the same order, an fma wherever its code has an fmadd, from its own
++// table (__log2f_data, linked from libm), so the same result bit for bit. Every other input (zero, negative,
++// subnormal, infinity, NaN, 1.0) takes log2f's own special cases, written out here the same way. Only on the Switch (other builds: log2f, which on the PC is
++// another libm's): jnx_hand_mix_log2 = false in the toml, the calls as before.
++#if defined(__aarch64__)
++struct JnxLog2fData {
++  struct {
++    double invc, logc;
++  } tab[16];
++  double poly[4];
++};
++extern "C" const JnxLog2fData __log2f_data;
++inline float JnxLog2f(float x) {
++  uint32_t ix;
++  std::memcpy(&ix, &x, 4);
++  if (__builtin_expect(ix - 0x00800000u >= 0x7F000000u, 0)) {
++    // log2f's own special cases, inline too (a call here would cost the spills again): +-0 -> -inf (its
++    // __math_divzerof(1): -1.0f / 0.0f), +inf -> x, negative or NaN -> (x - x) / (x - x) (__math_invalidf: a NaN's
++    // own payload, quieted, else the default NaN), a positive subnormal scaled by 2^23 into the main path
++    if ((ix << 1) == 0) {
++      volatile float zero = 0.0f;
++      return -1.0f / zero;
++    }
++    if (ix == 0x7F800000u) return x;
++    if ((ix & 0x80000000u) || (ix << 1) >= 0xFF000000u) {
++      volatile float vx = x;
++      const float d = vx - vx;
++      return d / d;
++    }
++    const float xs = x * 0x1p23f;
++    std::memcpy(&ix, &xs, 4);
++    ix -= 23u << 23;
++  }
++  if (__builtin_expect(ix == 0x3F800000u, 0)) return 0.0f;  // its movi v0.2s, #0
++  const uint32_t tmp = ix - 0x3F330000u;
++  const uint32_t i = (tmp >> 19) & 15;
++  const uint32_t iz = ix - (tmp & 0xFF800000u);
++  const int32_t k = int32_t(tmp) >> 23;
++  const double invc = __log2f_data.tab[i].invc, logc = __log2f_data.tab[i].logc;
++  const double* const A = __log2f_data.poly;
++  float zf;
++  std::memcpy(&zf, &iz, 4);
++  const double z = double(zf);
++  const double r = std::fma(invc, z, -1.0);  // fmadd d31, d28, d31, d30 (d30 = -1)
++  const double y0 = double(k) + logc;         // fadd d0, d0, d29
++  double y = std::fma(A[1], r, A[2]);         // fmadd d30, d26, d31, d30
++  const double r2 = r * r;                    // fmul d29, d31, d31
++  const double p = std::fma(A[3], r, y0);     // fmadd d0, d28, d31, d0
++  y = std::fma(A[0], r2, y);                  // fmadd d30, d27, d29, d30
++  return float(std::fma(r2, y, p));           // fmadd d0, d29, d30, d0; fcvt s0, d0
++}
++#endif
++bool g_hand_log2 = true;  // jnx_hand_mix_log2 (jnx_hand.cpp sets it at start)
++}  // namespace
++
++void JnxHandMixLog2Set(bool on) { g_hand_log2 = on; }
++// jnx_hand_mix_env, read once (jnx_hand_mix_cvars.cpp; kept out of jnx_hand.cpp so its functions keep their PGO
++// profile). The PC harness has no cvars: on.
++#if defined(__aarch64__)
++bool JnxHandMixEnvCvar();
++static bool HandMixEnv() {
++  static const bool on = JnxHandMixEnvCvar();
++  return on;
++}
++#else
++static bool HandMixEnv() { return true; }
++#endif
++#include "native/jnx_hand_voice_fast.h"
++// From sub_82F97B98 (fifadll_recomp.32.cpp) by tools/native/hand_from_generated.py: 122 registers in locals.
+@ 3 6 17
++DECLARE_REX_FUNC(sub_82F8E5D0); bool JnxHandMixE5d0On(); extern uint32_t g_jnx_mix_voices;  // 2026-12-23: sub_82F8E5D0 inline (jnx_hand_mix_e5d0, jnx_hand_e5d0.h)
++// jnx_hand_mix_env: the envelope followers' fmadds/fadds (64 a voice, each on the one serial chain) without the
++// conversions round them. Both product operands are single values (lfs, fabs), so their double product is exact and
++// a*b+c rounds once to double, exactly as std::fma; the fadds' operands are single values too, and a single add of two
++// singles rounded to double then to single equals the single add (53 >= 2*24+2). Bit-identical; the chain drops a
++// double fused op and two conversions a step.
++#define JNX_FMADDS(a, b, c) (kEnv ? double(float((a) * (b) + (c))) : double(float(std::fma(a, b, c))))
++#define JNX_FADDS(a, b) (kEnv ? double(float(a) + float(b)) : double(float((a) + (b))))
++#if defined(__aarch64__)
++#define JNX_LOG2F(x) (kInlineLog2 ? JnxLog2f(x) : log2f(x))
++#else
++#define JNX_LOG2F(x) log2f(x)
++#endif
++namespace {
++template <bool kInlineLog2, bool kEnv>
++void HandVoiceDsp(PPCContext& __restrict ctx, uint8_t* base) {
++	const uint64_t lr0 = ctx.lr; const bool jnx_l2v = kInlineLog2 && JnxHandVoice2On(); const bool jnx_l2c = jnx_l2v && JnxHandVoice2Check();  // jnx_hand_mix_voice2
+@ 392 393 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 394 395 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 433 434 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 435 436 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 474 475 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 476 477 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 515 516 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 517 518 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 556 557 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 558 559 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 597 598 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 599 600 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 638 639 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 640 641 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 679 680 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 681 682 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 720 721 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 722 723 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 761 762 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 763 764 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 802 803 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 804 805 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 843 844 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 845 846 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 884 885 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 886 887 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 925 926 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 927 928 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 966 967 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 968 969 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1007 1008 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 1009 1010 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1048 1049 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 1050 1051 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1089 1090 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 1091 1092 1
++	L_f16.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1127 1128 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1129 1130 1
++	L_f18.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1165 1166 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1167 1168 1
++	L_f20.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1199 1200 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1201 1202 1
++	L_f22.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1233 1234 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1235 1236 1
++	L_f24.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1267 1268 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1269 1270 1
++	L_f26.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1301 1302 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1303 1304 1
++	L_f28.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1335 1336 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1337 1338 1
++	L_f1.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1369 1370 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1371 1372 1
++	L_f3.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1403 1404 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1405 1406 1
++	L_f5.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1437 1438 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1439 1440 1
++	L_f7.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1471 1472 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1473 1474 1
++	L_f9.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1505 1506 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 1507 1508 1
++	L_f11.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1539 1540 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f10.f64);
+@ 1541 1542 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 1573 1574 1
++	L_f0.f64 = JNX_FMADDS(L_f14.f64, L_f31.f64, L_f0.f64);
+@ 1575 1576 1
++	L_f0.f64 = JNX_FADDS(L_f0.f64, L_f30.f64);
+@ 1876 1880 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v54.f32, L_v54.f32); } else {	L_v54.f32[0] = JNX_LOG2F(L_v54.f32[0]);
++	L_v54.f32[1] = JNX_LOG2F(L_v54.f32[1]);
++	L_v54.f32[2] = JNX_LOG2F(L_v54.f32[2]);
++	L_v54.f32[3] = JNX_LOG2F(L_v54.f32[3]); }
+@ 1958 1962 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v51.f32, L_v51.f32); } else {	L_v51.f32[0] = JNX_LOG2F(L_v51.f32[0]);
++	L_v51.f32[1] = JNX_LOG2F(L_v51.f32[1]);
++	L_v51.f32[2] = JNX_LOG2F(L_v51.f32[2]);
++	L_v51.f32[3] = JNX_LOG2F(L_v51.f32[3]); }
+@ 2161 2165 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v53.f32, L_v53.f32); } else {	L_v53.f32[0] = JNX_LOG2F(L_v53.f32[0]);
++	L_v53.f32[1] = JNX_LOG2F(L_v53.f32[1]);
++	L_v53.f32[2] = JNX_LOG2F(L_v53.f32[2]);
++	L_v53.f32[3] = JNX_LOG2F(L_v53.f32[3]); }
+@ 2447 2451 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v49.f32, L_v49.f32); } else {	L_v49.f32[0] = JNX_LOG2F(L_v49.f32[0]);
++	L_v49.f32[1] = JNX_LOG2F(L_v49.f32[1]);
++	L_v49.f32[2] = JNX_LOG2F(L_v49.f32[2]);
++	L_v49.f32[3] = JNX_LOG2F(L_v49.f32[3]); }
+@ 2555 2559 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v55.f32, L_v55.f32); } else {	L_v55.f32[0] = JNX_LOG2F(L_v55.f32[0]);
++	L_v55.f32[1] = JNX_LOG2F(L_v55.f32[1]);
++	L_v55.f32[2] = JNX_LOG2F(L_v55.f32[2]);
++	L_v55.f32[3] = JNX_LOG2F(L_v55.f32[3]); }
+@ 2728 2732 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v54.f32, L_v54.f32); } else {	L_v54.f32[0] = JNX_LOG2F(L_v54.f32[0]);
++	L_v54.f32[1] = JNX_LOG2F(L_v54.f32[1]);
++	L_v54.f32[2] = JNX_LOG2F(L_v54.f32[2]);
++	L_v54.f32[3] = JNX_LOG2F(L_v54.f32[3]); }
+@ 2824 2828 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v53.f32, L_v52.f32); } else {	L_v53.f32[0] = JNX_LOG2F(L_v52.f32[0]);
++	L_v53.f32[1] = JNX_LOG2F(L_v52.f32[1]);
++	L_v53.f32[2] = JNX_LOG2F(L_v52.f32[2]);
++	L_v53.f32[3] = JNX_LOG2F(L_v52.f32[3]); }
+@ 2969 2973 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v54.f32, L_v48.f32); } else {	L_v54.f32[0] = JNX_LOG2F(L_v48.f32[0]);
++	L_v54.f32[1] = JNX_LOG2F(L_v48.f32[1]);
++	L_v54.f32[2] = JNX_LOG2F(L_v48.f32[2]);
++	L_v54.f32[3] = JNX_LOG2F(L_v48.f32[3]); }
+@ 3169 3170 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 3171 3172 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3210 3211 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3212 3213 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3251 3252 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3253 3254 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3292 3293 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3294 3295 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3333 3334 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3335 3336 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3374 3375 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3376 3377 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3415 3416 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3417 3418 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3456 3457 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3458 3459 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3497 3498 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3499 3500 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3538 3539 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3540 3541 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3579 3580 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3581 3582 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3620 3621 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3622 3623 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3661 3662 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3663 3664 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3702 3703 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3704 3705 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3743 3744 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3745 3746 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3784 3785 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3786 3787 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3825 3826 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3827 3828 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3866 3867 1
++	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
+@ 3868 3869 1
++	L_f16.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3904 3905 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 3906 3907 1
++	L_f18.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3942 3943 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 3944 3945 1
++	L_f20.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 3976 3977 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 3978 3979 1
++	L_f22.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4010 4011 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4012 4013 1
++	L_f24.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4044 4045 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4046 4047 1
++	L_f26.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4078 4079 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4080 4081 1
++	L_f28.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4112 4113 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4114 4115 1
++	L_f1.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4146 4147 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4148 4149 1
++	L_f3.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4180 4181 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4182 4183 1
++	L_f5.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4214 4215 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4216 4217 1
++	L_f7.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4248 4249 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4250 4251 1
++	L_f9.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4282 4283 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
+@ 4284 4285 1
++	L_f11.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4316 4317 1
++	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f10.f64);
+@ 4318 4319 1
++	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
+@ 4350 4351 1
++	L_f0.f64 = JNX_FMADDS(L_f14.f64, L_f31.f64, L_f0.f64);
+@ 4352 4353 1
++	L_f0.f64 = JNX_FADDS(L_f0.f64, L_f30.f64);
+@ 4648 4652 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v51.f32, L_v51.f32); } else {	L_v51.f32[0] = JNX_LOG2F(L_v51.f32[0]);
++	L_v51.f32[1] = JNX_LOG2F(L_v51.f32[1]);
++	L_v51.f32[2] = JNX_LOG2F(L_v51.f32[2]);
++	L_v51.f32[3] = JNX_LOG2F(L_v51.f32[3]); }
+@ 4731 4735 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v53.f32, L_v52.f32); } else {	L_v53.f32[0] = JNX_LOG2F(L_v52.f32[0]);
++	L_v53.f32[1] = JNX_LOG2F(L_v52.f32[1]);
++	L_v53.f32[2] = JNX_LOG2F(L_v52.f32[2]);
++	L_v53.f32[3] = JNX_LOG2F(L_v52.f32[3]); }
+@ 5020 5024 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v56.f32, L_v56.f32); } else {	L_v56.f32[0] = JNX_LOG2F(L_v56.f32[0]);
++	L_v56.f32[1] = JNX_LOG2F(L_v56.f32[1]);
++	L_v56.f32[2] = JNX_LOG2F(L_v56.f32[2]);
++	L_v56.f32[3] = JNX_LOG2F(L_v56.f32[3]); }
+@ 5239 5243 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v48.f32, L_v48.f32); } else {	L_v48.f32[0] = JNX_LOG2F(L_v48.f32[0]);
++	L_v48.f32[1] = JNX_LOG2F(L_v48.f32[1]);
++	L_v48.f32[2] = JNX_LOG2F(L_v48.f32[2]);
++	L_v48.f32[3] = JNX_LOG2F(L_v48.f32[3]); }
+@ 5316 5320 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v50.f32, L_v50.f32); } else {	L_v50.f32[0] = JNX_LOG2F(L_v50.f32[0]);
++	L_v50.f32[1] = JNX_LOG2F(L_v50.f32[1]);
++	L_v50.f32[2] = JNX_LOG2F(L_v50.f32[2]);
++	L_v50.f32[3] = JNX_LOG2F(L_v50.f32[3]); }
+@ 5549 5553 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v51.f32, L_v51.f32); } else {	L_v51.f32[0] = JNX_LOG2F(L_v51.f32[0]);
++	L_v51.f32[1] = JNX_LOG2F(L_v51.f32[1]);
++	L_v51.f32[2] = JNX_LOG2F(L_v51.f32[2]);
++	L_v51.f32[3] = JNX_LOG2F(L_v51.f32[3]); }
+@ 5634 5638 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v52.f32, L_v52.f32); } else {	L_v52.f32[0] = JNX_LOG2F(L_v52.f32[0]);
++	L_v52.f32[1] = JNX_LOG2F(L_v52.f32[1]);
++	L_v52.f32[2] = JNX_LOG2F(L_v52.f32[2]);
++	L_v52.f32[3] = JNX_LOG2F(L_v52.f32[3]); }
+@ 5793 5797 4
++	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v59.f32, L_v59.f32); } else {	L_v59.f32[0] = JNX_LOG2F(L_v59.f32[0]);
++	L_v59.f32[1] = JNX_LOG2F(L_v59.f32[1]);
++	L_v59.f32[2] = JNX_LOG2F(L_v59.f32[2]);
++	L_v59.f32[3] = JNX_LOG2F(L_v59.f32[3]); }
+@ 6053 6054 1
++	if (JnxHandMixE5d0On()) { jnx_e5d0::Run(base, L_r3, L_r4, L_r9, L_r10, L_r11, L_ctr, L_f0, L_f1, L_f2, L_f3, L_f4, L_f10, L_f11, L_f12, L_f13, L_cr6); } else {	{ ctx.r1 = L_r1; ctx.ctr = L_ctr; ctx.cr0 = L_cr0; ctx.cr6 = L_cr6; ctx.f0 = L_f0; ctx.f1 = L_f1; ctx.f2 = L_f2; ctx.f3 = L_f3; ctx.f4 = L_f4; ctx.f5 = L_f5; ctx.f6 = L_f6; ctx.f7 = L_f7; ctx.f8 = L_f8; ctx.f9 = L_f9; ctx.f10 = L_f10; ctx.f11 = L_f11; ctx.f12 = L_f12; ctx.f13 = L_f13; ctx.r3 = L_r3; ctx.r4 = L_r4; ctx.r5 = L_r5; ctx.r6 = L_r6; ctx.r7 = L_r7; ctx.r8 = L_r8; ctx.r9 = L_r9; ctx.r10 = L_r10; ctx.r11 = L_r11; ctx.r12 = L_r12; ctx.v0 = L_v0; ctx.v1 = L_v1; ctx.v2 = L_v2; ctx.v3 = L_v3; ctx.v4 = L_v4; ctx.v5 = L_v5; ctx.v6 = L_v6; ctx.v7 = L_v7; ctx.v8 = L_v8; ctx.v9 = L_v9; ctx.v10 = L_v10; ctx.v11 = L_v11; ctx.v12 = L_v12; ctx.v13 = L_v13; ctx.v15 = L_v15; ctx.v16 = L_v16; ctx.v17 = L_v17; ctx.v18 = L_v18; ctx.v19 = L_v19; ctx.v20 = L_v20; ctx.v21 = L_v21; ctx.v22 = L_v22; ctx.v23 = L_v23; ctx.v24 = L_v24; ctx.v25 = L_v25; ctx.v26 = L_v26; ctx.v27 = L_v27; ctx.v28 = L_v28; ctx.v29 = L_v29; ctx.v30 = L_v30; ctx.v31 = L_v31; ctx.v43 = L_v43; ctx.v44 = L_v44; ctx.v45 = L_v45; ctx.v46 = L_v46; ctx.v47 = L_v47; ctx.v48 = L_v48; ctx.v49 = L_v49; ctx.v50 = L_v50; ctx.v51 = L_v51; ctx.v52 = L_v52; ctx.v53 = L_v53; ctx.v54 = L_v54; ctx.v55 = L_v55; ctx.v56 = L_v56; ctx.v57 = L_v57; ctx.v58 = L_v58; ctx.v59 = L_v59; ctx.v60 = L_v60; ctx.v61 = L_v61; ctx.v62 = L_v62; ctx.v63 = L_v63; ctx.xer = L_xer; }
+@ 6055 6056 1
++	{ L_ctr = ctx.ctr; L_cr0 = ctx.cr0; L_cr6 = ctx.cr6; L_f0 = ctx.f0; L_f1 = ctx.f1; L_f2 = ctx.f2; L_f3 = ctx.f3; L_f4 = ctx.f4; L_f5 = ctx.f5; L_f6 = ctx.f6; L_f7 = ctx.f7; L_f8 = ctx.f8; L_f9 = ctx.f9; L_f10 = ctx.f10; L_f11 = ctx.f11; L_f12 = ctx.f12; L_f13 = ctx.f13; L_r3 = ctx.r3; L_r4 = ctx.r4; L_r5 = ctx.r5; L_r6 = ctx.r6; L_r7 = ctx.r7; L_r8 = ctx.r8; L_r9 = ctx.r9; L_r10 = ctx.r10; L_r11 = ctx.r11; L_r12 = ctx.r12; L_v0 = ctx.v0; L_v1 = ctx.v1; L_v2 = ctx.v2; L_v3 = ctx.v3; L_v4 = ctx.v4; L_v5 = ctx.v5; L_v6 = ctx.v6; L_v7 = ctx.v7; L_v8 = ctx.v8; L_v9 = ctx.v9; L_v10 = ctx.v10; L_v11 = ctx.v11; L_v12 = ctx.v12; L_v13 = ctx.v13; L_v15 = ctx.v15; L_v16 = ctx.v16; L_v17 = ctx.v17; L_v18 = ctx.v18; L_v19 = ctx.v19; L_v20 = ctx.v20; L_v21 = ctx.v21; L_v22 = ctx.v22; L_v23 = ctx.v23; L_v24 = ctx.v24; L_v25 = ctx.v25; L_v26 = ctx.v26; L_v27 = ctx.v27; L_v28 = ctx.v28; L_v29 = ctx.v29; L_v30 = ctx.v30; L_v31 = ctx.v31; L_v43 = ctx.v43; L_v44 = ctx.v44; L_v45 = ctx.v45; L_v46 = ctx.v46; L_v47 = ctx.v47; L_v48 = ctx.v48; L_v49 = ctx.v49; L_v50 = ctx.v50; L_v51 = ctx.v51; L_v52 = ctx.v52; L_v53 = ctx.v53; L_v54 = ctx.v54; L_v55 = ctx.v55; L_v56 = ctx.v56; L_v57 = ctx.v57; L_v58 = ctx.v58; L_v59 = ctx.v59; L_v60 = ctx.v60; L_v61 = ctx.v61; L_v62 = ctx.v62; L_v63 = ctx.v63; L_xer = ctx.xer; } }
+@ 6343 6343 2
++}  // namespace
++#undef JNX_LOG2F
+@ 6344 6344 18
++int JnxMixSilentMode(); void JnxMixSilent(PPCContext&, uint8_t*, int, void (*)(PPCContext&, uint8_t*));  // jnx_mix_silent.cpp
++static void HandVoiceRun(PPCContext& ctx, uint8_t* base) {  // big9: the dispatch below, for jnx_mix_silent
++  if (g_hand_log2) {
++    if (HandMixEnv()) HandVoiceDsp<true, true>(ctx, base); else HandVoiceDsp<true, false>(ctx, base);
++  } else {
++    if (HandMixEnv()) HandVoiceDsp<false, true>(ctx, base); else HandVoiceDsp<false, false>(ctx, base);
++  }
++}
++extern "C" REX_FUNC(JNX_HAND_NAME(sub_82F97B98)) {
++  const bool g_hand_env = HandMixEnv(); ++g_jnx_mix_voices;  // the late-turn counter (jnx_audio_client.cpp)
++  static const int jnx_silent = JnxMixSilentMode(); if (jnx_silent) [[unlikely]] { JnxMixSilent(ctx, base, jnx_silent, &HandVoiceRun); return; }  // big9
++  if (g_hand_log2) {
++    if (g_hand_env) HandVoiceDsp<true, true>(ctx, base); else HandVoiceDsp<true, false>(ctx, base);
++  } else {
++    if (g_hand_env) HandVoiceDsp<false, true>(ctx, base); else HandVoiceDsp<false, false>(ctx, base);
++  }
++}
++
