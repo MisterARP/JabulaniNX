@@ -27,6 +27,23 @@ def files_under(root):
     return out
 
 
+def link_thirdparty(base, out):
+    """The base's app/thirdparty next to the copy's src: its sources and shaders include it by relative paths."""
+    target, link = os.path.join(base, 'app', 'thirdparty'), os.path.join(os.path.dirname(out), 'thirdparty')
+    if os.path.lexists(link):
+        if os.path.exists(link) and os.path.samefile(link, target):
+            return
+        if os.path.isdir(link) and not os.path.islink(link) and not getattr(os.path, 'isjunction', lambda p: True)(link):
+            raise SystemExit(f'sync_renut_app: {link} is a folder of its own: remove it')
+        os.rmdir(link) if os.name == 'nt' else os.remove(link)
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    if os.name == 'nt':
+        import _winapi
+        _winapi.CreateJunction(target, link)  # needs no administrator rights, unlike a symbolic link
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
 def main():
     base, out, state_map = (os.path.abspath(p) for p in sys.argv[1:4])
     with tempfile.TemporaryDirectory(prefix='renut_port_') as scratch:
@@ -47,6 +64,7 @@ def main():
             changed += 1
         for rel in sorted(old - new):
             os.remove(os.path.join(out, rel))
+        link_thirdparty(base, out)
         print(f'sync_renut_app: {len(new)} files, {changed} written, {len(old - new)} removed')
 
 

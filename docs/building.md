@@ -1,50 +1,51 @@
 # Building
 
-The player installer will run all of this on its own. These are the steps it follows, for developers.
+`installer/build.py` does everything, from your own copy of the game to the microSD folder:
+
+```sh
+python installer/build.py <your ISO, or its extracted folder> [--jobs N] [--no-lto] [--until STEP]
+```
+
+Each step is skipped when its result is up to date. The output of every command goes to `out/install.log`.
+
+| Step | What it does |
+| --- | --- |
+| `check` | Hashes of both XEXs and the size of the disc's 44 files; devkitPro; free space. |
+| `base` | Downloads the reNut base at the commit in `installer/game.json` and applies `patches/renut_base`. |
+| `tools` | CMake, Ninja and Python packages in `out/python`; the host tools in `out/host_tools`. |
+| `codegen` | `rexglue` writes `generated/` (91,593 functions); `tools/native/hand_sources.py` recreates the hand-optimised ones. |
+| `shaders` | Extracts the game's 357 shaders and translates them to deko3d's GLSL. |
+| `cache` | Compiles the 2,171 variants of `config/shaders/pipeline_list.bin.xz` into `deko3d_shaders.bin`. |
+| `build` | CMake and devkitA64: `out/switch/.../jabulaninx.nro`. |
+| `package` | `output/switch/jabulaninx`: the port, its default settings and the disc's files, nothing else. |
 
 ## Requirements
 
-- Your own copy of the supported disc (see the [README](../README.md#supported-edition)).
-- [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. Beta 1 was built with
-  devkitA64's GCC 15.2.0.
-- Host tools: CMake 3.25+, Ninja and clang (on Linux, clang 20 with libstdc++ 14; clang 18 with libstdc++ 13 fails).
-- Python 3.14 (`compression.zstd`) with `xxhash`, and `zstd` on the `PATH`.
-- DirectX Shader Compiler, in the base's `app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin`.
+- Python 3.10+ and [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. Beta 1 was
+  built with devkitA64's GCC 15.2.0.
+- `--no-lto` needs much less memory at the end of the build, and the game runs slower.
 
-## Steps
+## Host tools
 
-1. **Base.** Check out the submodule and apply this port's changes. Some files have CRLF line ends, hence the option:
+`rexglue`, `XenosRecomp`, `spirv-cross` and `uam` run on the PC. `.github/workflows/host-tools.yml` builds them for
+Windows and is the reference for building them yourself. On other systems, build them the same way and put them in
+`out/host_tools`; on Linux, `rexglue` needs clang 20 with libstdc++ 14 (clang 18 with libstdc++ 13 fails).
 
-   ```sh
-   git submodule update --init third_party/renut_nx_ultimate_base
-   cd third_party/renut_nx_ultimate_base
-   git apply --ignore-whitespace ../../patches/renut_base/*.patch
-   ```
+XenosRecomp uses Microsoft's shader compiler. Beta 1 used v1.9.2609; another version gives different shader code.
 
-2. **Game.** Extract the disc into `game/` (`tools/extract_iso.ps1`) and check it: `python -I tools/xex_check.py game`.
+## With a git checkout of the base
 
-3. **Host tools.** Build `rexglue` (the code generator) from the base's `sdk/`, and `XenosRecomp`, SPIRV-Cross and
-   `uam` from the base (`tools/deko3d_build_tools.sh` there).
+The installer downloads the base when `third_party/renut_nx_ultimate_base` is empty, and does not touch a git checkout.
+To work on the base itself, initialise the submodule and apply the patches. Some files have CRLF line ends, hence the
+option:
 
-4. **Code generation.** From `config/codegen`: `rexglue codegen jabulani_manifest.toml`. It takes under a minute and
-   writes `generated/launcher` and `generated/fifadll`. The build then recreates the hand-optimised functions from that
-   output (`tools/native/hand_sources.py`).
+```sh
+git submodule update --init third_party/renut_nx_ultimate_base
+cd third_party/renut_nx_ultimate_base
+git apply --ignore-whitespace ../../patches/renut_base/*.patch
+```
 
-5. **Shaders.** `tools/renut_port/fifa_shader_dump.py --game game --out out/renut_shader_dump` extracts the game's 357
-   shaders. `tools/renut_port/switch_shaders.sh` translates them for deko3d, and `switch_dksh_cache.sh` compiles the
-   variants of the pipelines in `config/shaders/pipeline_list.bin.xz` into `deko3d_shaders.bin`. The list holds only
-   shader hashes and render states.
-
-6. **NRO.** Configure with the base's `tools/switch/cmake/switch-devkitA64.cmake` and
-
-   ```text
-   -DJNX_RENUT_RENDERER=ON -DREXGLUE_SWITCH_NVK=OFF -DREX_SWITCH_OPUS=OFF -DREXGLUE_SWITCH_LINK_MODULES=ON
-   -DJNX_RECOMP_DEBUG_INFO=none -DJNX_SWITCH_LTO=ON
-   ```
-
-   A full build takes a long time and a lot of memory: the game DLL alone is over 650 generated files.
-
-`generated/`, `game/`, `out/` and `.nro` files contain the game. They are in `.gitignore`: never publish them.
+`generated/`, `game/`, `out/`, `output/` and `.nro` files contain the game. They are in `.gitignore`: never publish them.
 
 ## Profile-guided optimisation
 

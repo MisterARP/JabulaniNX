@@ -141,21 +141,23 @@ class Builder:
             except xiso.NotAnXboxDisc:
                 raise Problem('This file is not an Xbox 360 disc image.')
         have = self.names()
+        absent = [n for n in GAME['disc'] if n not in have]
+        if any(n in absent for n in GAME['sha256']):
+            raise Problem('This is not 2010 FIFA World Cup South Africa: default.xex or fifadllzf.xex is missing.')
         os.makedirs(XEX, exist_ok=True)
-        for name, want in GAME['files'].items():
-            if name not in have:
-                raise Problem(f'This copy has no {name}: it is not 2010 FIFA World Cup South Africa, or it is '
-                              'incomplete.')
+        for name, want in GAME['sha256'].items():
             data = b''.join(self.disc.blocks(name)) if self.disc else open(os.path.join(self.source, name), 'rb').read()
-            if sha256([data]) != want['sha256']:
+            if sha256([data]) != want:
                 raise Problem(f'{name} is not the supported version (Title ID {GAME["title_id"]}, version 0.0.0.1, with '
                               'English and French). Another edition or a damaged copy does not work.')
             for_codegen = os.path.join(XEX, name)
             if not os.path.isfile(for_codegen) or open(for_codegen, 'rb').read() != data:
                 open(for_codegen, 'wb').write(data)
+        wrong = absent + [n for n, s in GAME['disc'].items() if n in have and have[n] != s]
+        if wrong:
+            raise Problem(f'This copy is incomplete or changed: {", ".join(wrong[:3])}'
+                          + (f' and {len(wrong) - 3} more' if len(wrong) > 3 else '') + '.')
         for name in ('data0.big', 'data0.bh'):
-            if name not in have:
-                raise Problem(f'This copy has no {name}: it is incomplete.')
             dest = os.path.join(XEX, name)
             if self.disc and (not os.path.isfile(dest) or os.path.getsize(dest) != have[name]):
                 self.disc.extract(name, dest)
@@ -273,7 +275,7 @@ class Builder:
     def codegen(self):
         config = os.path.join(ROOT, 'config', 'codegen')
         want = digest(self.tool('rexglue'), os.path.join(config, 'jabulani_manifest.toml'),
-                      *glob.glob(os.path.join(config, 'overrides', '*.toml')), *(os.path.join(XEX, n) for n in GAME['files']))
+                      *glob.glob(os.path.join(config, 'overrides', '*.toml')), *(os.path.join(XEX, n) for n in GAME['sha256']))
         if self.stamp('codegen') == want and os.path.isfile(os.path.join(GEN, 'fifadll', 'sources.cmake')):
             return
         self.run([self.tool('rexglue'), 'codegen', '--ignore-stamp', 'jabulani_manifest.toml'], cwd=config)
@@ -381,7 +383,8 @@ class Builder:
             source = open(os.path.join(ROOT, 'src', 'app', 'jnx_default_toml.h'), encoding='utf-8').read()
             with open(toml, 'w', encoding='utf-8', newline='\n') as f:  # the one the port writes itself
                 f.write(re.search(r'R"JNXTOML\((.*?)\)JNXTOML"', source, re.S)[1])
-        have = {n: s for n, s in self.names().items() if not n.startswith('$SystemUpdate')}
+        # Only the disc's own files, by name: a folder someone played from can also hold saves, a profile or logs.
+        have = GAME['disc']
         missing = [n for n, s in have.items() if not os.path.isfile(os.path.join(dest, 'game_root', n))
                    or os.path.getsize(os.path.join(dest, 'game_root', n)) != s]
         need = sum(have[n] for n in missing)

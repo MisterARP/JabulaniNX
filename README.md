@@ -80,9 +80,24 @@ This is beta 1, as of December 25, 2026.
 
 ## Installation
 
-The installer is being finished. It will work like [Undisputed10NX](https://github.com/MisterARP/Undisputed10NX)'s:
-a web page checks your own ISO and prepares the microSD card, and a local builder makes the `.nro` on your PC. Until
-then, [docs/building.md](docs/building.md) has the manual steps.
+You need Windows 10 or 11, Python 3.10 or newer, [devkitPro](https://devkitpro.org/wiki/Getting_Started) with *Switch
+Development*, about 15 GB free plus 7 GB for the game data, and your ISO.
+
+1. Download this repository (**Code → Download ZIP**) and unzip it in a short path, such as `C:\JabulaniNX`.
+2. Double-click **`Install JabulaniNX.bat`**. A page opens in your browser, served only from your own PC.
+3. Paste the path of your ISO and click **Build the port**. The installer:
+   1. checks that the disc is the supported edition;
+   2. downloads the base this port is built on and applies `patches/`;
+   3. gets the build tools (built by this repository's `host-tools` workflow);
+   4. translates the game's code to C++ and its 357 shaders for the Switch's GPU;
+   5. compiles `jabulaninx.nro`, which can take hours: you can close it and go on later;
+   6. leaves a clean folder in `output/switch`, with only the port, its default settings and your disc's files.
+4. Copy `output/switch` to the root of your microSD card.
+
+Without a browser: `python installer/build.py "path\to\your.iso"`.
+
+The [web page](web/) checks a disc image in the browser and copies its data straight to the microSD card, which can be
+done while the PC builds. It uploads nothing.
 
 ## On the Switch
 
@@ -118,6 +133,8 @@ forwarder with it, or change the key to yours. Never use the ID of a real game.
 ## Layout
 
 ```text
+installer/   local installer: builds the port on the player's PC
+web/         web page: checks the disc and prepares the microSD card
 src/         the port's own code: host application, renderer glue and hand-optimised game functions
 config/      code generator manifest and overrides, and the list of graphics pipelines
 patches/     this port's changes to the reNut base, applied to a clean checkout
