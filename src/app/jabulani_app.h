@@ -194,8 +194,8 @@ class JabulaniApp : public rex::ReXApp {
         // resolution in handheld too (540-720 lines, lower while the GPU is above banjo_renut_dynamic_gpu_ms), aiming at
         // 30 fps.
         "banjo_renut_dynamic_gpu_ms = 31.0\n"
-        // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
-        // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720.
+        // The owner (2026-12-18): a fixed 960x540 3D image; 1280x720 since 2026-12-31 (0.9.9), handheld and docked (the HUD and the output
+        // stay at the display's size), no dynamic resolution.
         "banjo_renut_dynamic_resolution_handheld = false\n"
         "banjo_renut_dynamic_resolution_docked = false\n"
         "banjo_renut_render_height_handheld = 720\n"

@@ -31,26 +31,26 @@ struct Texts {
 // The game's three languages (data/loc/locale.big: eng_us, spa_mx, fre_fr).
 constexpr Texts kEnglish = {
     "The most frames a second. Off, the recommended value: no limit.",
-    "The size of the whole picture in handheld mode. 1280x720 is the default value: a smaller one, such as "
-    "960x540, is less sharp and lightens the work. Applies when this menu closes.",
-    "The size of the whole picture on the TV. 1280x720 is the default value: a smaller one, such as 960x540, "
-    "is less sharp and lightens the work. Applies when this menu closes.",
+    "The size of the whole picture in handheld mode. 1280x720 is the default value: a larger one is sharper and "
+    "lowers the frame rate. Applies when this menu closes.",
+    "The size of the whole picture on the TV. 1280x720 is the default value: a larger one is sharper and lowers the "
+    "frame rate. Applies when this menu closes.",
     "Leave it on: the game uses the processor's four cores. Off, the game runs much slower. The change needs the game "
     "closed and started again from its HOME menu icon."};
 constexpr Texts kSpanish = {
     "El máximo de fotogramas por segundo. No, el valor recomendado: sin límite.",
-    "El tamaño de toda la imagen en modo portátil. 1280x720 es el valor por defecto: uno menor, como "
-    "960x540, se ve menos nítido y aligera el trabajo. Se aplica al cerrar este menú.",
-    "El tamaño de toda la imagen en la TV. 1280x720 es el valor por defecto: uno menor, como 960x540, se ve "
-    "menos nítido y aligera el trabajo. Se aplica al cerrar este menú.",
+    "El tamaño de toda la imagen en modo portátil. 1280x720 es el valor inicial: uno mayor se ve más nítido y baja "
+    "los FPS. Se aplica al cerrar este menú.",
+    "El tamaño de toda la imagen en la TV. 1280x720 es el valor inicial: uno mayor se ve más nítido y baja los FPS. "
+    "Se aplica al cerrar este menú.",
     "Déjalo activado: el juego usa los cuatro núcleos del procesador. Desactivado, el juego va mucho más lento. Para "
     "que el cambio tenga efecto, cierra el juego y vuelve a abrirlo desde su icono del menú HOME."};
 constexpr Texts kFrench = {
     "Le maximum d'images par seconde. Non, la valeur conseillée : sans limite.",
-    "La taille de toute l'image en mode portable. 1280x720 est la valeur par défaut : plus petite, comme "
-    "960x540, l'image est moins nette et le travail plus léger. Appliqué à la fermeture de ce menu.",
-    "La taille de toute l'image sur la TV. 1280x720 est la valeur par défaut : plus petite, comme 960x540, "
-    "l'image est moins nette et le travail plus léger. Appliqué à la fermeture de ce menu.",
+    "La taille de toute l'image en mode portable. 1280x720 est la valeur par défaut : plus grande, l'image est plus "
+    "nette et le jeu moins fluide. Appliqué à la fermeture de ce menu.",
+    "La taille de toute l'image sur la TV. 1280x720 est la valeur par défaut : plus grande, l'image est plus nette et le "
+    "jeu moins fluide. Appliqué à la fermeture de ce menu.",
     "Laissez-le activé : le jeu utilise les quatre cœurs du processeur. Désactivé, le jeu est bien plus lent. Pour que "
     "le changement prenne effet, fermez le jeu et relancez-le depuis son icône du menu HOME."};
 
