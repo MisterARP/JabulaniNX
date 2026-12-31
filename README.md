@@ -31,6 +31,7 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 | Clocks | you raise them with sys-clk | set by the port: CPU 1224 MHz, GPU 460.8 MHz in handheld |
 | Downloadable content and EA's squads | no | **yes**, from your own files |
 | Final as match type, Classic XI, adidas U11 | locked | **open from the start** |
+| Picture | 960×540 | **1280×720** by default, handheld and dock; can be changed in the settings menu |
 | Buttons on screen | Xbox 360 | **Switch**, with **A** to accept and **B** to go back |
 | In-game settings menu | no | **yes** |
 
@@ -40,8 +41,8 @@ two minutes on the build it is based on, at 1020 / 307.2 / 1331 MHz (CPU / GPU /
 the GPU at 460.8 MHz.
 
 **Clocks.** The CPU goes to 1224 MHz in handheld and in the dock, a 20 % overclock over the usual 1020; the GPU to 460.8 MHz in
-handheld only; the memory stays at stock. A sys-clk profile for the game wins over them. The FPS at these clocks has
-not been measured yet.
+handheld only; the memory stays at stock. A sys-clk profile for the game wins over them. The FPS at these clocks
+and at the new 1280×720 default has not been measured yet: the figures above are at 960×540.
 
 **Downloadable content.** Your own packages go, as they are, in the `dlc` folder. All four work on the console, and your saved
 squads are not touched. None is included here.
@@ -59,7 +60,7 @@ Windows is running now.
 
 **Before it comes out**
 
-- The port setting its clocks by itself, and the FPS at them.
+- The port setting its clocks by itself, and the FPS at them and at 1280×720.
 - A full match, and saving and loading, with this version.
 - Round of 16, quarter-final and semi-final as match types: they open the same way as the final, but have not been tried.
 - The full build with the new installer, and its `.nro` on a console.
