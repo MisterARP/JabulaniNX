@@ -12,11 +12,57 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 > [!NOTE]
 > **Version 0.9.9 is running on a real Switch and is in its final tests** (December 31, 2026): see
-> [what changes](#version-099-in-final-tests). It is not out yet. The
+> [what is new](#whats-new-in-099). It is not out yet. The
 > **[installer page](https://misterarp.github.io/JabulaniNX/)** and the source on this branch are still **beta 1**. Not
 > verified yet: a `.nro` made by the installer, on a console, and a full match with 0.9.9.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
+
+## What's new in 0.9.9
+
+**Not out yet: in final tests on the developer's console** (December 31, 2026). Checked so far:
+
+| | Beta 1 (available today) | 0.9.9 |
+|---|---|---|
+| Game speed at the stock CPU clock | about 50 %: felt like slow motion | **97 %** |
+| Match, average FPS | 54.3 | **57.9** |
+| Walk-out, average FPS | 24.4 | **37** |
+| Audio cuts | 0.1–0.2 per second | **none** in the measured session |
+| Clocks | you raise them with sys-clk | set by the port: CPU 1224 MHz, GPU 460.8 MHz in handheld |
+| Downloadable content and EA's squads | no | **yes**, from your own files |
+| Final as match type, Classic XI, adidas U11 | locked | **open from the start** |
+| Buttons on screen | Xbox 360 | **Switch**, with **A** to accept and **B** to go back |
+| In-game settings menu | no | **yes** |
+
+*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The speed, FPS and audio
+figures are from the developer's builds on a Switch OLED in handheld mode, 960×540, CPU against CPU. For 0.9.9: one session of
+two minutes on the build it is based on, at 1020 / 307.2 / 1331 MHz (CPU / GPU / memory, all stock). For beta 1: two sessions with
+the GPU at 460.8 MHz.
+
+**Clocks.** The CPU goes to 1224 MHz in handheld and in the dock, a 20 % overclock over the usual 1020; the GPU to 460.8 MHz in
+handheld only; the memory stays at stock. A sys-clk profile for the game wins over them. The FPS at these clocks has
+not been measured yet.
+
+**Downloadable content.** Your own packages go, as they are, in the `dlc` folder. All four work on the console, and your saved
+squads are not touched. None is included here.
+
+| Package | File | What it adds |
+|---|---|---|
+| Official Kits Update | `8F6F6D4D4F3D28A5A5889C4046B914BB8898A8AF45` | updated 2010 kits for several national teams |
+| Flag Themed Ball Updates | `557660EA17E1967382729C67A711562B9EA7ACC445` | four balls with flag designs |
+| 2010 FIFA World Cup South Africa Adboards | `65C9D6100BA4C843DE7BB1FE9EE86EF0DA5D582745` | a new adidas board |
+| EA's squads of June 12, 2010 | `Squads0 20100612123506` | added once as a new save, for Load Squads |
+
+**New installer.** You put in your ISO, plus the DLC and squads if you have them, and the rest is automatic. It is in
+Spanish, English and French, and has an **Update** mode for those who already have the game on their card. Its first full build on
+Windows is running now.
+
+**Before it comes out**
+
+- The port setting its clocks by itself, and the FPS at them.
+- A full match, and saving and loading, with this version.
+- Round of 16, quarter-final and semi-final as match types: they open the same way as the final, but have not been tried.
+- The full build with the new installer, and its `.nro` on a console.
 
 ## Supported edition
 
@@ -27,37 +73,6 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 
 Other editions have different code addresses and do not work. `python -I tools/xex_check.py game` checks an extracted
 copy.
-
-## Version 0.9.9, in final tests
-
-The developer's build on a Switch OLED in handheld mode, 960×540, CPU against CPU, one session of two minutes per row:
-
-| Build | Clocks (CPU / GPU / memory) | Match, average FPS | Game speed | Walk-out, average FPS | Audio cuts |
-|---|---|---|---|---|---|
-| **0.9.9's base** | 1020 / 307.2 / 1331 MHz (stock) | **57.9** | **97 %** | 37 | none |
-| Beta 1 | 1020 / 460.8 / 1331 MHz | 54.3 | about 50 % | 24.4 | 0.1–0.2 per second |
-
-*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. Beta 1 felt like slow
-motion because of it.
-
-**Clocks of 0.9.9.** The port will set them itself: CPU 1224 MHz (a 20 % overclock over the usual 1020) in handheld and in
-the dock, GPU 460.8 MHz in handheld, memory at stock. The FPS at those clocks has not been measured yet.
-
-**Works on the console**
-
-- Your own downloadable content and squads file, from the `dlc` folder: Official Kits Update, Flag Themed Ball Updates,
-  the Adboards update and EA's squads of June 12, 2010. Your saved squads are not touched.
-- Final can be chosen as the match type from the start; round of 16, quarter-final and semi-final open the same way and are
-  still to be tried.
-- The Classic XI and adidas U11 teams are available.
-- The Switch's buttons on screen, with **A** to accept and **B** to go back, and an in-game settings menu.
-
-**Before it comes out**
-
-- A full match, and saving and loading, with this version.
-- The FPS at 1224 MHz, and the port setting its clocks by itself.
-- A full build with the new installer on Windows. It will ask only for your ISO, plus the DLC and squads if you have them,
-  and will have an update mode for those who already have the game on their card. In Spanish, English and French.
 
 ## Tested clocks and average FPS
 
@@ -110,7 +125,7 @@ This is beta 1, as of December 25, 2026.
 - Hitches on scene changes, and long loading times.
 - A controller counted as player 2 gets the game's gamer profile notice and cannot save.
 
-**Next:** [version 0.9.9](#version-099-in-final-tests). See [docs/roadmap.md](docs/roadmap.md).
+**Next:** [version 0.9.9](#whats-new-in-099). See [docs/roadmap.md](docs/roadmap.md).
 
 ## Installation
 
