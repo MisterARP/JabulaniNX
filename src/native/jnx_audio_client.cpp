@@ -292,8 +292,13 @@ extern "C" REX_FUNC(sub_82F9EC38) {
 
 namespace {
 // A buffer of RwAudioCore Dac submitted to its voice (state 2 at +172 or +176): the pull will find a block.
+// Polled in a loop by WaitForDacBlock: read through volatile in every build, so the read stays in the loop also when
+// the generated pch's guest loads are plain (block 2A, tools/pch_no_volatile.py).
+uint32_t DacWord(uint8_t* base, uint32_t ea) {
+  return __builtin_bswap32(*reinterpret_cast<volatile u32*>(REX_RAW_ADDR(ea)));
+}
 bool DacSubmitted(uint8_t* base, uint32_t dac) {
-  return REX_LOAD_U32(dac + 172) == 2 || REX_LOAD_U32(dac + 176) == 2;
+  return DacWord(base, dac + 172) == 2 || DacWord(base, dac + 176) == 2;
 }
 // jnx_audio_pull_wait_us: before the pull, wait (bounded) for the block in progress when none is submitted and the
 // mixer is running (a turn ended in the last 20 ms: not while the game's audio is stopped or paused).
@@ -368,7 +373,6 @@ DECLARE_REX_FUNC(sub_82F96D78);
 DECLARE_REX_FUNC(sub_82F96D80);
 DECLARE_REX_FUNC(sub_82F9D050);
 DECLARE_REX_FUNC(sub_82F8D560);
-DECLARE_REX_FUNC(sub_82F9EC38);
 DECLARE_REX_FUNC(sub_82822CE8);
 
 namespace {

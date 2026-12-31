@@ -42,11 +42,11 @@ void Flush(const char* why) {
 template <PPCFunc* Original>
 void Timed(PPCContext& ctx, uint8_t* base) {
   if (!REXCVAR_GET(jnx_video_timing)) {
-    Original(ctx, base);
+    rex::ppc::CallGuest(Original, ctx, base);
     return;
   }
   const auto t0 = clock::now();
-  Original(ctx, base);
+  rex::ppc::CallGuest(Original, ctx, base);
   const auto t1 = clock::now();
   std::lock_guard lock(g_mutex);
   if (g_last != clock::time_point{}) {

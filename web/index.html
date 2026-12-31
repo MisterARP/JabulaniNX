@@ -3,96 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Checks your own disc image and prepares the microSD card for JabulaniNX, a native Switch port you build on your PC.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://127.0.0.1:20100; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Put in your own disc image and get JabulaniNX, a native Nintendo Switch port of 2010 FIFA World Cup South Africa, built on your PC.">
+<meta name="theme-color" content="#3a160a">
 <title>JabulaniNX installer</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="img/ball.svg">
+<link rel="preload" as="font" type="font/woff2" href="fonts/londrina-solid.woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<header>
-  <h1>JabulaniNX</h1>
-  <p>2010 FIFA World Cup South Africa (Xbox 360), rebuilt as a native Nintendo Switch game from <strong>your own disc</strong>.</p>
+<!-- All the text is in texts.js, in three languages (data-t: its key). The pictures are drawn by tools/web/make_art.py. -->
+<noscript><p>This page needs JavaScript.</p></noscript>
+<nav class="top"><div class="wrap">
+  <a href="https://github.com/MisterARP/JabulaniNX">GitHub</a>
+  <div class="langs" role="group" aria-label="Language"><button type="button" data-lang="es" lang="es">Español</button><button type="button" data-lang="en" lang="en">English</button><button type="button" data-lang="fr" lang="fr">Français</button></div>
+</div></nav>
+
+<div class="stage">
+<header class="wrap">
+  <img class="ball" src="img/ball.svg" width="104" height="104" alt="">
+  <div><h1>JabulaniNX</h1><p data-t="lead"></p></div>
+  <div class="bug" id="bug" role="img"><b id="clock"></b><span><i>X360</i><em>0</em><em id="score">0</em><i>SWITCH</i></span></div>
 </header>
 
-<aside class="wip" aria-label="Status">
-  <strong>Beta 1</strong>
-  <p>Matches run at about 54 FPS at stock clocks in the developer's build. <strong>Not verified yet:</strong> a port made
-    with this builder has not been tried on a Switch, so its FPS may differ, and nobody has tested a full match. See
-    <a href="https://github.com/MisterARP/JabulaniNX#current-status">what works and what does not</a>, and
-    <a href="https://github.com/MisterARP/JabulaniNX/issues">report problems</a> without attaching game files.</p>
-</aside>
-
-<p class="note">Nothing is uploaded: this page works on your files inside your browser. It contains nothing from the game, and
-neither does the download. What you build holds the game, so it is for your console only.</p>
-
-<section aria-labelledby="h1">
-  <h2 id="h1"><span>1</span>Check your copy</h2>
-  <p>Choose your disc image. The port needs the edition with English and French, Title ID <code>454108E4</code>.</p>
-  <div class="row">
-    <label class="button" for="iso">Choose the ISO</label>
-    <input id="iso" type="file" accept=".iso,.xiso">
-    <button id="folder" type="button" class="quiet" hidden>I have it extracted</button>
-  </div>
-  <p id="check" class="result" role="status"></p>
-</section>
-
-<section aria-labelledby="h2">
-  <h2 id="h2"><span>2</span>Build it on your PC</h2>
-  <p>You need Windows 10 or 11, about 15 GB free plus 7 GB for the game data, and:</p>
-  <ul>
-    <li><a href="https://www.python.org/downloads/windows/">Python</a> 3.10 or newer, with “Add python.exe to PATH” ticked.</li>
-    <li><a href="https://github.com/devkitPro/installer/releases/latest">devkitPro</a>, with “Switch Development”.</li>
-  </ul>
-  <ol>
-    <li><a id="download" href="https://github.com/MisterARP/JabulaniNX/archive/refs/heads/main.zip">Download the builder</a> and
-      unzip it in a short path, such as <code>C:\JabulaniNX</code>.</li>
-    <li>Double-click <strong>Install JabulaniNX.bat</strong> and give it the same disc image.</li>
-    <li>Wait. It translates the game's code and compiles it, which took about 40 minutes on a 12-thread PC
-      and can take hours on a slower one. You can stop it and go on later. Close other programs: it needs about 9 GB of
-      memory.</li>
-  </ol>
-  <p>It leaves everything in <code>output\switch</code>. You can copy that folder to the root of your microSD card and skip
-    step 3.</p>
-</section>
-
-<section aria-labelledby="h3">
-  <h2 id="h3"><span>3</span>Prepare the microSD card</h2>
-  <div id="sd-yes" hidden>
-    <p>Choose the root of the card, then copy the game data of step 1 to it. It can run while your PC builds. Add the built
-      files once they are ready.</p>
-    <div class="row">
-      <button id="card" type="button">Choose the card</button>
-      <button id="data" type="button" disabled>Copy the game data</button>
-      <button id="built" type="button" class="quiet" disabled>Add the files I built</button>
+<main>
+<div class="wrap game">
+  <section class="board" aria-labelledby="lineup">
+    <span class="tab" id="lineup" data-t="lineup"></span>
+    <h2 class="bar"><img src="img/za.svg" width="54" height="36" alt=""><span data-t="team"></span></h2>
+    <div class="pitch">
+      <svg class="lines" viewBox="0 0 600 460" preserveAspectRatio="none" aria-hidden="true"><path d="M12 10H588V450H12zM12 230H588M190 10V74H410V10M250 10V34H350V10M190 450V386H410V450M250 450V426H350V450"/><ellipse cx="300" cy="230" rx="68" ry="52"/></svg>
+      <ol id="rows">
+        <li><small id="r1"></small><div><label class="man" for="iso" data-man="iso" id="n1"></label></div></li>
+        <li><small data-t="r2"></small><div><label class="man" for="dlc" data-man="dlc">DLC</label><label class="man" for="squad" data-man="squad" data-t="n3"></label></div></li>
+        <li><small data-t="r3"></small><div><span class="man" data-man="kit" data-t="n4"></span><span class="man" data-man="base" data-t="n5"></span><span class="man" data-man="codegen" data-t="n6"></span></div></li>
+        <li><small data-t="r4"></small><div><span class="man" data-man="optimise" data-t="n7"></span><span class="man" data-man="shaders" data-t="n8"></span><span class="man" data-man="build" data-t="n9"></span><span class="man" data-man="package" data-t="n10"></span></div></li>
+        <li><small data-t="r5"></small><div><span class="man" data-man="card">microSD</span></div></li>
+      </ol>
     </div>
-    <progress id="bar" max="1" value="0" hidden aria-label="Copy progress"></progress>
-    <p id="copy" class="result" role="status"></p>
-  </div>
-  <p id="sd-no" hidden>This browser cannot write to a card. Use Chrome or Edge on a computer, or copy the folder from step 2 by
-    hand.</p>
-  <details>
-    <summary>What the card should hold</summary>
-<pre>switch/jabulaninx/
-  jabulaninx.nro       you build it
-  jabulaninx.toml      settings
-  deko3d_shaders.bin   you build it
-  game_root/           the files of your disc</pre>
-  </details>
-</section>
+    <p class="hint"><img src="img/ball.svg" width="20" height="20" alt=""> <span data-t="hint"></span></p>
+  </section>
 
-<section aria-labelledby="h4">
-  <h2 id="h4"><span>4</span>Play</h2>
-  <p>You need a Switch with Atmosphère. Open hbmenu in application mode (hold <kbd>R</kbd> while you start any installed
-    game) and choose the port. It does not run from the Album: there is not enough memory.</p>
-  <p>Clocks, measured FPS and known issues are in the
-    <a href="https://github.com/MisterARP/JabulaniNX#tested-clocks-and-average-fps">project's README</a>.</p>
-</section>
-
-<footer>Unofficial fan project, not affiliated with Electronic Arts, FIFA, Microsoft or Nintendo.
-  <a href="https://github.com/MisterARP/JabulaniNX">Source code</a>, GPL-3.0.</footer>
+  <section class="card" id="panel">
+    <p class="tab" id="where"></p>
+    <!-- 1: the player's files -->
+    <div data-view="pick"><h2 data-t="pickH"></h2>
+      <div class="modes" role="group" aria-labelledby="lineup"><button type="button" data-mode="new" data-t="modeNew"></button><button type="button" data-mode="up" data-t="modeUp"></button></div>
+      <div class="note" data-only="up"><b data-t="upH"></b><p data-t="up1"></p><p data-t="up2"></p></div>
+      <div class="drop" data-drop="iso" data-only="new"><input id="iso" type="file" accept=".iso,.xiso"><label for="iso"><b data-t="iso"></b><span id="t-iso"></span></label></div>
+      <p class="or" data-only="new"><input id="folder" type="file" webkitdirectory><label for="folder" data-t="folder"></label></p>
+      <div class="drop" data-drop="dlc"><input id="dlc" type="file" multiple><label for="dlc"><b><span data-t="dlc"></span> <i data-t="optional"></i></b><span id="t-dlc"></span></label><ul class="packs" id="l-dlc"></ul></div>
+      <div class="drop" data-drop="squad"><input id="squad" type="file"><label for="squad"><b><span data-t="squad"></span> <i data-t="optional"></i></b><span id="t-squad"></span></label><ul class="packs" id="l-squad"></ul></div>
+      <button type="button" class="btn big" id="go" disabled></button>
+      <p class="soft"><span data-t="before"></span> <a href="#how" data-t="howLink"></a></p></div>
+    <!-- 2: the program that does the work -->
+    <div data-view="helper" hidden><h2 data-t="helpH"></h2>
+      <ol class="steps"><li data-t="help2"></li><li data-t="help3"></li><li data-t="help4"></li></ol>
+      <p class="wait" role="status" data-t="waiting"></p>
+      <div class="row"><a class="btn" id="bat" href="JabulaniNX.bat" download="JabulaniNX.bat" data-t="again"></a><button type="button" class="btn quiet" id="back" data-t="back"></button></div>
+      <div class="trust"><h3 data-t="trustH"></h3><ul><li data-t="trust1"></li><li data-t="trust2"></li><li data-t="trust3"></li><li data-t="trust4"></li></ul></div></div>
+    <!-- 3: the work -->
+    <div data-view="work" hidden><h2 id="workH"></h2>
+      <p id="workX" role="status"></p><p id="workP" class="soft"></p>
+      <progress id="bar" max="1"></progress>
+      <p class="figures"><b id="percent"></b><span id="clock2"></span></p>
+      <p class="soft" data-t="keep"></p></div>
+    <!-- 4: the card -->
+    <div data-view="done" hidden><h2 data-t="doneH"></h2>
+      <p data-t="doneP"></p><div id="cards"></div>
+      <div class="row"><button type="button" class="btn quiet" id="look" data-t="look"></button><button type="button" class="btn quiet" id="change" data-t="change"></button></div>
+      <p class="soft"><span id="byHand"></span> <code id="where2"></code></p></div>
+    <div data-view="play" hidden><h2 data-t="playH"></h2>
+      <p data-t="playP"></p><p class="soft" data-t="playS"></p>
+      <div class="row"><button type="button" class="btn quiet" id="more" data-t="moreCard"></button></div></div>
+    <p id="msg" class="result bad" role="alert"></p>
+    <div class="row" id="retry" hidden><button type="button" class="btn" id="again" data-t="retry"></button></div>
+  </section>
+</div>
+<aside class="wrap wip"><p data-t="wip"></p></aside>
 </main>
+</div>
+
+<section class="band copper" id="how"><div class="wrap">
+  <h2 data-t="howH"></h2>
+  <div class="talk"><p data-t="how1"></p><p data-t="how2"></p><p data-t="how3"></p></div>
+  <ol class="how" id="howSteps"></ol>
+  <p data-t="howEnd"></p>
+</div></section>
+
+<section class="band light"><div class="wrap two">
+  <div><h2 data-t="sdH"></h2><p data-t="sdP"></p></div>
+  <div class="board files"><h3 class="bar">microSD / switch / <b>jabulaninx</b></h3>
+    <dl><div><dt>jabulaninx.nro</dt><dd data-t="f1"></dd></div>
+      <div><dt>deko3d_shaders.bin</dt><dd data-t="f2"></dd></div>
+      <div><dt>jabulaninx.toml</dt><dd data-t="f3"></dd></div>
+      <div><dt>game_root/</dt><dd data-t="f4"></dd></div>
+      <div><dt>dlc/</dt><dd data-t="f5"></dd></div></dl></div>
+</div></section>
+
+<section class="band blue"><div class="wrap two">
+  <h2 data-t="qH"></h2>
+  <div class="faq" id="faq"></div>
+</div></section>
+
+<footer><div class="wrap"><p data-t="foot"></p></div></footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

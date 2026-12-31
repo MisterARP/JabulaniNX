@@ -11,6 +11,7 @@ JabulaniNX's own code is GPL-3.0 (`LICENSE`). It builds on these projects; each 
 | [FFmpeg](https://ffmpeg.org) (inside the base; `0005-ffmpeg-vp6.patch` adds the VP6 decoder to the build) | XMA audio and VP6 movies | LGPL-2.1-or-later |
 | [devkitnx](https://github.com/tbittech/devkitnx) (submodule) | Tests on the console | MIT |
 | [libnx](https://github.com/switchbrew/libnx), [deko3d](https://github.com/devkitPro/deko3d), devkitA64 ([devkitPro](https://devkitpro.org)) | Switch libraries and compiler, installed by each user | ISC, zlib, GPL with the GCC runtime exception |
+| [Londrina Solid](https://github.com/marcelommp/Londrina-Typeface) and Istok Web by Andrey V. Panov, their Latin part (`web/fonts`) | The installer page's type | SIL Open Font License 1.1 (`web/fonts/OFL-*.txt`) |
 
 `src/app/jnx_pgo.cpp` and `tools/pgo/` come from the base's own files (GPL-3.0).
 

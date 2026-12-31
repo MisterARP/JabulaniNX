@@ -46,6 +46,9 @@ def main():
     seen, todo, order = set(), list(a.functions), []
     while todo:
         n = todo.pop()
+        # block 2A (direct_calls.py): a direct call names the definition, __imp__sub_X, of generated sub_X
+        if n.startswith('__imp__sub_') and n[len('__imp__'):] in where:
+            n = n[len('__imp__'):]
         if n in seen:
             continue
         seen.add(n)

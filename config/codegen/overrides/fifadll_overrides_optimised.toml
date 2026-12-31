@@ -1,0 +1,122 @@
+# The options of the code the build compiles (config/codegen/jabulani_manifest_optimised.toml).
+# Game (fifadllzf.xex / fifadllzf.dll): function bounds, jump tables and indirect calls
+# that the analysis does not find on its own. Each entry carries its evidence in a comment.
+#
+# `end` is exclusive.
+
+indirect_calls = []
+
+# The register diet (2026-12-17, the owner's choice for match FPS): the codegen keys renut_nx_ultimate_base's
+# app/renut_config.toml uses (that file carries the reasoning and the console measurements for each). The first group
+# changes how the C++ is written, not what the guest sees.
+# The first tries (2026-12-17) crashed: the generator of that time lost save/restore calls, since repaired in the base.
+cr_as_local = true
+ctr_as_local = true
+xer_as_local = true
+reserved_as_local = true
+skip_msr = true
+dform_disp_split = true
+fctiwz_inline = true
+fcti_inline = true
+dcbt_prefetch = true
+rotate_word_shifts = true
+fp_compares_modeless = true
+fp_mode_lookahead = true
+fp_mode_lookahead_past_branch = true
+fp_copy_pairs = true
+fp_copy_forwarding = true
+div_inline = true
+fp_moves_modeless = true
+# r14-r31, f14-f31, v14-v31 as C++ locals (the __savegprlr / __restgprlr traffic goes away). Audited with
+# tools/read_before_write.py on code generated with it; the split pieces that read a caller's registers are marked
+# share_registers below. v64-v127 stay in ctx everywhere (Katamari's movie codec kept constants there across calls).
+non_volatile_as_local = true
+elide_lr_stores = true
+non_argument_as_local = true
+non_volatile_as_local_keep = ["v64-v127"]
+# setjmp / longjmp by shape (as Katamari's): sub_8283D260 checks a hook word (lwz r0,-13820(r4); bnectr), then saves
+# CR, f14-f31 and r13-r31 into the buffer at r3 (stfd f14,0(r3) ... std r13,152(r3)); sub_8283D530 reloads them
+# from the buffer (mr r7,r3 ...; lfd f14,0(r7)).
+setjmp_address = 0x8283D260
+longjmp_address = 0x8283D530
+
+# 111 ENTRY and 15 RET functions (tools/diet_keep_list.py, from tools/non_argument_audit.py).
+non_argument_as_local_keep = [
+    0x82664C88, 0x826B9EF8, 0x826BF300, 0x826C50D8, 0x826D08E0, 0x826D12F0, 0x826D19A8, 0x826D78C0,
+    0x826D7B68, 0x826D7DC0, 0x826DE558, 0x826DE5A8, 0x826DE5F8, 0x826DE648, 0x826DE698, 0x826DE6E8,
+    0x826DE738, 0x826DE788, 0x826DE7D8, 0x826DE828, 0x826DE878, 0x828256CC, 0x828256F4, 0x828259C4,
+    0x828259EC, 0x82826288, 0x828262A8, 0x8283523C, 0x8283525C, 0x82835594, 0x82837D3C, 0x82837D5C,
+    0x82837FE0, 0x82838000, 0x828385B8, 0x828385D8, 0x8283A158, 0x8283A2F8, 0x8283A318, 0x8283A470,
+    0x8283A490, 0x8283A730, 0x8283A75C, 0x8283A864, 0x8283A884, 0x8283AC38, 0x8283AC58, 0x8283AF80,
+    0x8283AFA0, 0x8283B150, 0x8283B170, 0x8283B50C, 0x8283B52C, 0x8283BA28, 0x8283BB34, 0x8283BB54,
+    0x8283C0E4, 0x8283C104, 0x8283C8DC, 0x8283C8FC, 0x8283CCD0, 0x8283CCF0, 0x8283DA08, 0x8283EE88,
+    0x8283EEA8, 0x8284186C, 0x8284188C, 0x8284527C, 0x8284529C, 0x828455A8, 0x828455C8, 0x82846860,
+    0x82846880, 0x82846B18, 0x82846BE0, 0x828470CC, 0x828470EC, 0x82847F78, 0x82847FA4, 0x82848484,
+    0x8296457C, 0x82965DC8, 0x82965E38, 0x82AC5D58, 0x82FD0E78, 0x82FD13D0, 0x82FD2B58, 0x82FD4598,
+    0x82FD4E80, 0x82FD4F88, 0x83042C38, 0x830CD004, 0x8319DA24, 0x8319DA44, 0x8319E1A4, 0x8319E1C4,
+    0x8319E424, 0x8319E444, 0x8319E83C, 0x8319E85C, 0x8338F390, 0x833F50F8, 0x83699524, 0x836996B8,
+    0x83699848, 0x8369A19C, 0x8369A50C, 0x8369B048, 0x8369B268, 0x8369B638, 0x8369BDA0, 0x8369BE8C,
+    0x8369BEB8, 0x83889278, 0x8388AFE0, 0x8388B554, 0x8388B648, 0x8388B680, 0x8388B770, 0x8388B7A0,
+    0x8388BD00,
+]
+
+[functions]
+
+# non_volatile_as_local's audit (2026-12-17; tools/read_before_write.py --noreturn=8283D530 of renut_nx_ultimate_base,
+# run on code generated with the option and without these marks): functions that read a non-volatile register or a
+# CR field their caller set up (split pieces and fragments), so they use their caller's registers. Not marked, from
+# the same report: the setjmp call sites (env.* = their saves, handled by the codegen), setjmp itself (its CR
+# packing), and reads whose result does not depend on the value: sub_82658B88 (or r31,r31,r31, a priority hint),
+# sub_8282F740 / sub_8282FAD0 (xor r30,r30,r30), sub_83000848 / sub_8300AE40 (subfe r28,r28,r28: the carry alone).
+"82848484" = { end = 0x82848498, share_registers = true }  # reads cr6 before writing it
+"830A4B18" = { share_registers = true }  # reads r22 before writing it
+"830A9C88" = { share_registers = true }  # reads r29 before writing it
+"830ABB58" = { share_registers = true }  # reads r30 before writing it
+"830AE0A8" = { share_registers = true }  # reads r30 before writing it
+"830AFBA8" = { share_registers = true }  # reads r24 before writing it
+"830B0F50" = { share_registers = true }  # reads r14 r15 r24 r27 before writing it
+"830BF660" = { share_registers = true }  # reads r18 r19 before writing it
+"830C6728" = { share_registers = true }  # reads r30 before writing it
+"830C8498" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r18 r23 r24 r26 before writing it
+"830E8688" = { share_registers = true }  # reads r22 r27 before writing it
+"830ECD28" = { share_registers = true }  # reads r23 r26 before writing it
+"830F8498" = { share_registers = true }  # reads r25 r27 r30 before writing it
+"830F8B78" = { share_registers = true }  # reads r25 r28 r30 before writing it
+"830FECA8" = { share_registers = true }  # reads r24 r26 before writing it
+"83101498" = { share_registers = true }  # reads r28 r29 before writing it
+"831117B8" = { share_registers = true }  # reads r15 r18 r30 r31 before writing it
+"8311CDB8" = { share_registers = true }  # reads r24 r25 r26 before writing it
+"83127ED0" = { share_registers = true }  # reads r29 before writing it
+"83128FD8" = { share_registers = true }  # reads r21 before writing it
+"8312B478" = { share_registers = true }  # reads r31 before writing it
+"8312C348" = { share_registers = true }  # reads r22 before writing it
+"831361A0" = { share_registers = true }  # reads r23 r24 r25 r27 r29 before writing it
+"83136A70" = { share_registers = true }  # reads r14 r15 r22 r24 r28 r29 r30 before writing it
+"83139DA8" = { share_registers = true }  # reads r20 r22 r23 r24 r26 r29 r30 r31 before writing it
+"831614B8" = { share_registers = true }  # reads r26 before writing it
+
+# First code generation (2026-12-16): the analysis stopped on 12 "UnresolvedCall" errors, unconditional
+# `b` tail branches into code that no function claims (none of these addresses is a .pdata start).
+# Each extent comes from tools/compat/tail_extent.py on the unpacked image: a forward walk from the target
+# to its first unconditional terminator, never past the next .pdata function start (given after "next").
+"82A63FA0" = { end = 0x82A63FB4 }  # 5 insns, ends in bctr; b from 0x828B1C08; next 82A63FF0
+"82A64240" = { end = 0x82A64248 }  # 2 insns, ends in b 0x82A63190; b from 0x828B1C80; next 82A64248
+"82AE0920" = { end = 0x82AE0938 }  # 6 insns, ends in bctr; b from 0x828AF1C0; next 82AE0968
+"82AE0938" = { end = 0x82AE0950 }  # 6 insns, ends in bctr; b from 0x828AF1C8; next 82AE0968
+"82BC7FD8" = { end = 0x82BC7FF0 }  # 6 insns, ends in blr; b from 0x82BCCD74; next 82BC7FF0
+"82DA6AD8" = { end = 0x82DA6AE4 }  # 3 insns, ends in blr; b from 0x828B09B0; next 82DA6B00
+"831A1808" = { end = 0x831A1810 }  # 2 insns, ends in b 0x831A0180; b from 0x831A1814; next 831A1818
+"832402A0" = { end = 0x83240340 }  # 40 insns, ends in blr; b from 0x83240344; next 83240348
+"83703ED0" = { end = 0x83703EE4 }  # 5 insns, ends in b 0x83760818; b from 0x82D8F47C; next 83703EF0
+"83704F38" = { end = 0x83704F44 }  # 3 insns, ends in b 0x8375BFF8; b from 0x82D95434; next 83704F60
+"837053A8" = { end = 0x837053AC }  # 1 insn, b 0x8375C638; b from 0x82D91ABC; next 837053D0
+"8375BFE0" = { end = 0x8375BFE4 }  # 1 insn, b 0x837822D0; b from 0x83704F34; next 8375C028
+
+# Second code generation (2026-12-16): two branches the writer could not resolve.
+# 0x83233418 (bne in sub_8323340C) -> 0x832333F8: 0x8323340C is only the bne target of 0x832333F4, so it is no
+# function of its own. 0x832333A8, where the .pdata entry of sub_83233320 ends (34 words), is: it follows that
+# function's blr and its address is stored in data (fifadll_pointers.toml). Its body runs to 0x83233424.
+"832333A8" = { end = 0x83233428 }
+# 0x83357D3C (b in sub_83357D00, a real bl target) -> 0x83357C98: shared code the linker merged. 0x83357C94 is
+# a blr, so 0x83357C98..0x83357D00 is a clean function of its own that both reach by a tail branch.
+"83357C98" = { end = 0x83357D00 }

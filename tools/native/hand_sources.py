@@ -9,6 +9,7 @@ written for this project. The result is byte for byte what the beta was built fr
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -36,6 +37,12 @@ def run(args, pair=False):
     return r.stdout
 
 
+def older_exp(text):
+    """vexptefp as the generator wrote it when the recipes were made: the newer one adds the limits of its input range."""
+    return re.sub(r'rex::ppc::vmx_expte_range_ps\(x, (simde_mm_mul_ps\(p, simde_mm_castsi128_ps\(exp_bits\)\))\)', r'\1',
+                  text)
+
+
 def write(path, text):
     """Only when it changed, so an unchanged file is not compiled again."""
     if os.path.isfile(path) and recipe.read(path) == text:
@@ -51,8 +58,8 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for name, fn, pair in RECIPES:
-        base = run([os.path.join(HERE, 'hand_from_generated.py'), '--gen', a.gen,
-                    '--name', f'JNX_HAND_NAME({fn})', fn], pair)
+        base = older_exp(run([os.path.join(HERE, 'hand_from_generated.py'), '--gen', a.gen,
+                    '--name', f'JNX_HAND_NAME({fn})', fn], pair))
         try:
             text = recipe.apply(base, recipe.read(os.path.join(HERE, 'recipes', f'{name}.recipe')))
         except SystemExit as e:

@@ -9,10 +9,12 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
+import install  # noqa: E402
 import patches  # noqa: E402
 import xiso  # noqa: E402
 
@@ -111,9 +113,28 @@ class Installer(unittest.TestCase):
             'jabulaninx.nro', 'jabulaninx.toml', 'deko3d_shaders.bin', 'game_root/default.xex', 'game_root/data/ant.cbac')))
         self.assertIn('frame_cap', open(os.path.join(sdcard, app, 'jabulaninx.toml'), encoding='utf-8').read())
 
+    def test_an_update_leaves_the_game_out(self):
+        source, output, out = self.path('source'), self.path('output'), self.path('work')
+        os.makedirs(source)
+        os.makedirs(os.path.join(out, 'switch'))
+        for name in (os.path.join(out, 'switch', 'jabulaninx.nro'), os.path.join(out, 'deko3d_shaders.bin')):
+            open(name, 'wb').write(b'x')
+        with mock.patch.multiple(build, OUT=out, SWITCH=os.path.join(out, 'switch')):
+            build.Builder(source, output, 1, True, build.Report(), update=True).package()
+        self.assertEqual(sorted(os.listdir(os.path.join(output, 'switch', 'jabulaninx'))),
+                         ['deko3d_shaders.bin', 'jabulaninx.nro', 'jabulaninx.toml'])
+
+    def test_an_update_keeps_only_the_settings_the_player_changed(self):
+        new = 'jnx_gpu_boost = true   # handheld\nframe_cap = "Off"\njnx_new = 1\n'
+        old = 'jnx_gpu_boost = false\nframe_cap = "Game"  # mine\ngone = 3\n'  # the first is beta 1's own value
+        self.assertEqual(install.settings(old, new), 'jnx_gpu_boost = true   # handheld\nframe_cap = "Game"\njnx_new = 1\n')
+
+    def test_compile_jobs_fit_the_memory(self):
+        self.assertEqual([build.compile_jobs(11, gb) for gb in (0, 4, 8, 16, 24, 64)], [11, 1, 1, 3, 5, 11])
+
     def test_page_and_builder_accept_the_same_disc(self):
         page = json.load(open(os.path.join(build.ROOT, 'web', 'game.json'), encoding='utf-8'))
-        self.assertEqual(page, {k: build.GAME[k] for k in ('sha256', 'disc')})
+        self.assertEqual(page, {k: build.GAME[k] for k in ('sha256', 'disc', 'packs')})
 
 
 if __name__ == '__main__':

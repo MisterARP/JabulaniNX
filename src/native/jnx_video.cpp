@@ -30,6 +30,7 @@
 // or decode it, that movie stays with the game's decoder. An FFmpeg error later in a movie (the game's decoder cannot
 // take over before the next key frame) keeps the last picture. jnx_video_ffmpeg = false: the game's decoder always.
 #include "fifadll_pch.h"
+#include "jnx_store_cards.h"
 
 #include <algorithm>
 #include <chrono>
@@ -171,6 +172,7 @@ void Write(const Planes& g, const AVFrame* f, bool flip, int y0, int y1) {
       const int fy = flip ? h - 1 - y : y;
       std::memcpy(g.p[i] + size_t(y) * g.stride[i], f->data[i] + ptrdiff_t(fy) * f->linesize[i], size_t(w));
     }
+    if (b > a) jnx::MarkCardsHost(g.p[i] + size_t(a) * g.stride[i], size_t(b - a) * g.stride[i]);
   }
 }
 

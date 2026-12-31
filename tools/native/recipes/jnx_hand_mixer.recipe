@@ -1,7 +1,7 @@
 # JabulaniNX recipe 1: see tools/native/recipe.py
 base c8d868a0fc12f34a313adc338c519dedfce4deb8d49b5b5e27362f5bf66e597f
-final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
-@ 0 1 98
+final 56566cee0d27b5564b1b2ac19cf13093cfbb3c42d725cc695e7387e9375c0694
+@ 0 1 103
 +// JabulaniNX (2026-12-19, NRO big5): sub_82F97B98, the EA mixer's per-voice DSP (RwAudioCore Dac; log 059: 22.5 % of
 +// that thread, which runs at 86-98 % of a core in a match), as a hand version: every register, the 64 vector
 +// registers it uses included, in C++ locals instead of the PPCContext in memory (the generated code goes through
@@ -13,11 +13,23 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 +
 +#include "native/jnx_native_prelude.h"
 +#include "native/jnx_hand_e5d0.h"
++#include "native/jnx_hand_lim4.h"  // jnx_hand_mix_lim4
 +#include <cmath>
 +#include <cstring>
 +
 +#ifndef JNX_HAND_NAME
 +#define JNX_HAND_NAME(name) jnxh_##name
++#endif
++
++#if defined(__aarch64__)
++// (outside the unnamed namespace: GCC 15 gives a variable of an unnamed namespace's type a name of its own there)
++struct JnxLog2fData {
++  struct {
++    double invc, logc;
++  } tab[16];
++  double poly[4];
++};
++extern "C" const JnxLog2fData __log2f_data;
 +#endif
 +
 +namespace {
@@ -36,13 +48,6 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 +// subnormal, infinity, NaN, 1.0) takes log2f's own special cases, written out here the same way. Only on the Switch (other builds: log2f, which on the PC is
 +// another libm's): jnx_hand_mix_log2 = false in the toml, the calls as before.
 +#if defined(__aarch64__)
-+struct JnxLog2fData {
-+  struct {
-+    double invc, logc;
-+  } tab[16];
-+  double poly[4];
-+};
-+extern "C" const JnxLog2fData __log2f_data __asm__("__log2f_data");  // named: GCC without LTO can mangle it here
 +inline float JnxLog2f(float x) {
 +  uint32_t ix;
 +  std::memcpy(&ix, &x, 4);
@@ -100,7 +105,7 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 +#endif
 +#include "native/jnx_hand_voice_fast.h"
 +// From sub_82F97B98 (fifadll_recomp.32.cpp) by tools/native/hand_from_generated.py: 122 registers in locals.
-@ 3 6 17
+@ 3 6 18
 +DECLARE_REX_FUNC(sub_82F8E5D0); bool JnxHandMixE5d0On(); extern uint32_t g_jnx_mix_voices;  // 2026-12-23: sub_82F8E5D0 inline (jnx_hand_mix_e5d0, jnx_hand_e5d0.h)
 +// jnx_hand_mix_env: the envelope followers' fmadds/fadds (64 a voice, each on the one serial chain) without the
 +// conversions round them. Both product operands are single values (lfs, fabs), so their double product is exact and
@@ -115,137 +120,172 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 +#define JNX_LOG2F(x) log2f(x)
 +#endif
 +namespace {
-+template <bool kInlineLog2, bool kEnv>
++template <bool kInlineLog2, bool kEnv, bool kPre = false>  // jnx_hand_mix_lim4
 +void HandVoiceDsp(PPCContext& __restrict ctx, uint8_t* base) {
 +	const uint64_t lr0 = ctx.lr; const bool jnx_l2v = kInlineLog2 && JnxHandVoice2On(); const bool jnx_l2c = jnx_l2v && JnxHandVoice2Check();  // jnx_hand_mix_voice2
++	[[maybe_unused]] const float* jnx_pe = nullptr; [[maybe_unused]] float (*const jnx_lim4_e)[jnx_lim4::kSamples] = kPre ? jnx_lim4::Buffer()->e : nullptr;  // jnx_hand_mix_lim4
+@ 370 370 1
++	if constexpr (kPre) jnx_pe = jnx_lim4_e[L_r27.u32] + (8u - L_ctr.u32) * 32u;  // jnx_hand_mix_lim4
 @ 392 393 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 394 395 1
+@ 394 395 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[0]);  // jnx_hand_mix_lim4
 @ 433 434 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 435 436 1
+@ 435 436 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[1]);  // jnx_hand_mix_lim4
 @ 474 475 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 476 477 1
+@ 476 477 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[2]);  // jnx_hand_mix_lim4
 @ 515 516 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 517 518 1
+@ 517 518 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[3]);  // jnx_hand_mix_lim4
 @ 556 557 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 558 559 1
+@ 558 559 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[4]);  // jnx_hand_mix_lim4
 @ 597 598 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 599 600 1
+@ 599 600 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[5]);  // jnx_hand_mix_lim4
 @ 638 639 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 640 641 1
+@ 640 641 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[6]);  // jnx_hand_mix_lim4
 @ 679 680 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 681 682 1
+@ 681 682 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[7]);  // jnx_hand_mix_lim4
 @ 720 721 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 722 723 1
+@ 722 723 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[8]);  // jnx_hand_mix_lim4
 @ 761 762 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 763 764 1
+@ 763 764 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[9]);  // jnx_hand_mix_lim4
 @ 802 803 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 804 805 1
+@ 804 805 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[10]);  // jnx_hand_mix_lim4
 @ 843 844 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 845 846 1
+@ 845 846 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[11]);  // jnx_hand_mix_lim4
 @ 884 885 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 886 887 1
+@ 886 887 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[12]);  // jnx_hand_mix_lim4
 @ 925 926 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 927 928 1
+@ 927 928 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[13]);  // jnx_hand_mix_lim4
 @ 966 967 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 968 969 1
+@ 968 969 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[14]);  // jnx_hand_mix_lim4
 @ 1007 1008 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 1009 1010 1
+@ 1009 1010 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[15]);  // jnx_hand_mix_lim4
 @ 1048 1049 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 1050 1051 1
+@ 1050 1051 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[16]);  // jnx_hand_mix_lim4
 @ 1089 1090 1
 +	L_f12.f64 = JNX_FMADDS(L_f11.f64, L_f31.f64, L_f12.f64);
-@ 1091 1092 1
+@ 1091 1092 2
 +	L_f16.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f16.f64 = double(jnx_pe[17]);  // jnx_hand_mix_lim4
 @ 1127 1128 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1129 1130 1
+@ 1129 1130 2
 +	L_f18.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f18.f64 = double(jnx_pe[18]);  // jnx_hand_mix_lim4
 @ 1165 1166 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1167 1168 1
+@ 1167 1168 2
 +	L_f20.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f20.f64 = double(jnx_pe[19]);  // jnx_hand_mix_lim4
 @ 1199 1200 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1201 1202 1
+@ 1201 1202 2
 +	L_f22.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f22.f64 = double(jnx_pe[20]);  // jnx_hand_mix_lim4
 @ 1233 1234 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1235 1236 1
+@ 1235 1236 2
 +	L_f24.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f24.f64 = double(jnx_pe[21]);  // jnx_hand_mix_lim4
 @ 1267 1268 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1269 1270 1
+@ 1269 1270 2
 +	L_f26.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f26.f64 = double(jnx_pe[22]);  // jnx_hand_mix_lim4
 @ 1301 1302 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1303 1304 1
+@ 1303 1304 2
 +	L_f28.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f28.f64 = double(jnx_pe[23]);  // jnx_hand_mix_lim4
 @ 1335 1336 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1337 1338 1
+@ 1337 1338 2
 +	L_f1.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f1.f64 = double(jnx_pe[24]);  // jnx_hand_mix_lim4
 @ 1369 1370 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1371 1372 1
+@ 1371 1372 2
 +	L_f3.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f3.f64 = double(jnx_pe[25]);  // jnx_hand_mix_lim4
 @ 1403 1404 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1405 1406 1
+@ 1405 1406 2
 +	L_f5.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f5.f64 = double(jnx_pe[26]);  // jnx_hand_mix_lim4
 @ 1437 1438 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1439 1440 1
+@ 1439 1440 2
 +	L_f7.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f7.f64 = double(jnx_pe[27]);  // jnx_hand_mix_lim4
 @ 1471 1472 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1473 1474 1
+@ 1473 1474 2
 +	L_f9.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f9.f64 = double(jnx_pe[28]);  // jnx_hand_mix_lim4
 @ 1505 1506 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f11.f64);
-@ 1507 1508 1
+@ 1507 1508 2
 +	L_f11.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f11.f64 = double(jnx_pe[29]);  // jnx_hand_mix_lim4
 @ 1539 1540 1
 +	L_f12.f64 = JNX_FMADDS(L_f12.f64, L_f31.f64, L_f10.f64);
-@ 1541 1542 1
+@ 1541 1542 2
 +	L_f12.f64 = JNX_FADDS(L_f12.f64, L_f30.f64);
++	if constexpr (kPre) L_f12.f64 = double(jnx_pe[30]);  // jnx_hand_mix_lim4
 @ 1573 1574 1
 +	L_f0.f64 = JNX_FMADDS(L_f14.f64, L_f31.f64, L_f0.f64);
-@ 1575 1576 1
+@ 1575 1576 2
 +	L_f0.f64 = JNX_FADDS(L_f0.f64, L_f30.f64);
++	if constexpr (kPre) L_f0.f64 = double(jnx_pe[31]);  // jnx_hand_mix_lim4
 @ 1876 1880 4
 +	if (jnx_l2v) { JnxLog2fV(jnx_l2c, L_v54.f32, L_v54.f32); } else {	L_v54.f32[0] = JNX_LOG2F(L_v54.f32[0]);
 +	L_v54.f32[1] = JNX_LOG2F(L_v54.f32[1]);
@@ -461,11 +501,32 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 @ 6343 6343 2
 +}  // namespace
 +#undef JNX_LOG2F
-@ 6344 6344 18
+@ 6344 6344 39
 +int JnxMixSilentMode(); void JnxMixSilent(PPCContext&, uint8_t*, int, void (*)(PPCContext&, uint8_t*));  // jnx_mix_silent.cpp
++// jnx_hand_mix_lim4 (jnx_hand_lim4.h): the envelopes of all the channels first, where that is exactly the same
++template <bool kEnv>
++static void HandVoiceLim4(PPCContext& ctx, uint8_t* base) {
++  static const int mode = JnxLim4Mode();
++  static const bool census = JnxLim4Census();
++  if (mode == 0 && !census) [[likely]] {
++    HandVoiceDsp<true, kEnv>(ctx, base);
++    return;
++  }
++  const uint32_t n = ctx.r5.u32;
++  const bool linked = n && REX_LOAD_U8(ctx.r3.u32 + 92) != 0;
++  const uint64_t t0 = census ? jnx_lim4::Now() : 0;
++  bool linked_seen = false, refused = false;
++  const bool pre = jnx_lim4::On(mode) && jnx_lim4::Pre<kEnv>(ctx, base, &linked_seen, &refused);
++  if (pre) HandVoiceDsp<true, kEnv, true>(ctx, base); else HandVoiceDsp<true, kEnv>(ctx, base);
++  if (census) {
++    jnx_lim4::CensusCall(n, linked);
++    if (refused) jnx_lim4::TheCensus().refused.fetch_add(1, std::memory_order_relaxed);
++    jnx_lim4::CensusTime(pre, jnx_lim4::Now() - t0);
++  }
++}
 +static void HandVoiceRun(PPCContext& ctx, uint8_t* base) {  // big9: the dispatch below, for jnx_mix_silent
 +  if (g_hand_log2) {
-+    if (HandMixEnv()) HandVoiceDsp<true, true>(ctx, base); else HandVoiceDsp<true, false>(ctx, base);
++    if (HandMixEnv()) HandVoiceLim4<true>(ctx, base); else HandVoiceLim4<false>(ctx, base);  // jnx_hand_mix_lim4
 +  } else {
 +    if (HandMixEnv()) HandVoiceDsp<false, true>(ctx, base); else HandVoiceDsp<false, false>(ctx, base);
 +  }
@@ -474,7 +535,7 @@ final 454884ba46d4e58c3e3d415b45a060f23e3ad10788a820d49ecc5aab06c2fe5c
 +  const bool g_hand_env = HandMixEnv(); ++g_jnx_mix_voices;  // the late-turn counter (jnx_audio_client.cpp)
 +  static const int jnx_silent = JnxMixSilentMode(); if (jnx_silent) [[unlikely]] { JnxMixSilent(ctx, base, jnx_silent, &HandVoiceRun); return; }  // big9
 +  if (g_hand_log2) {
-+    if (g_hand_env) HandVoiceDsp<true, true>(ctx, base); else HandVoiceDsp<true, false>(ctx, base);
++    if (g_hand_env) HandVoiceLim4<true>(ctx, base); else HandVoiceLim4<false>(ctx, base);  // jnx_hand_mix_lim4
 +  } else {
 +    if (g_hand_env) HandVoiceDsp<false, true>(ctx, base); else HandVoiceDsp<false, false>(ctx, base);
 +  }

@@ -12,27 +12,27 @@
 | Videos | The VP6 movies decoded with FFmpeg. |
 | Performance | 54.3 FPS on average in a match at stock clocks (table in the [README](../README.md#tested-clocks-and-average-fps)). |
 
-## Still to verify in beta 1
+## Done (0.9.9)
 
-- Installer: web page and local builder.
-- A full match from start to finish on the console.
-- A build made with the installer, tried on the console. (It already gives a complete `.nro` on Windows,
-  with LTO, and on Linux without it.)
+| Milestone | Result |
+| --- | --- |
+| Base | Synced with a newer reNut base, with its passes over the generated code. |
+| Game speed | About half of real time in beta 1, 85 % without and 97 % with a console profile, at stock clocks. |
+| Walk-out | From 24 to about 38 FPS. |
+| Content | Kick-Off's knock-out match types, Classic XI and adidas U11 from the start; the player's own DLC and squads. |
+| Controls | The Switch's buttons on screen, A to accept, and a settings menu in the game. |
 
-## Version 0.9.9 (in final tests, December 31, 2026)
+## Still to verify
 
-- On a newer base with all its post-codegen passes: a match advances at 97 % of real time at stock clocks (beta 1: about
-  half), at 57.9 FPS.
-- The player's own DLC and squads, match types and extra teams open from the start, Switch buttons, a settings menu.
-- An installer that needs only the disc image, with an update mode. Still to do: a full build with it on Windows.
+- A build made with the installer, tried on the console.
+- A full match, a saved tournament and a match with two controllers.
 
-## After it
+## Next
 
-1. FPS, in blocks measured on the console one by one; only what really helps stays. The goal is 60 FPS at stock clocks.
+1. The last 3 to 15 % of game speed at stock clocks.
 2. Rare visual glitches (stretched triangle, cyan dots).
-3. Hitches on camera changes and in the walk-out.
-4. Loading times.
-5. The profile notice of a second controller.
+3. Hitches on camera changes, and loading times.
+4. The profile notice of a second controller.
 
 ## Rules
 

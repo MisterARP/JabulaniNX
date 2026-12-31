@@ -97,7 +97,7 @@ void Checked(int which, const char* name, PPCFunc* hand, PPCFunc* orig, PPCConte
   Region rg[2];
   const int n = Regions(which, ctx, base, rg);
   if (n < 0) {
-    orig(ctx, base);
+    rex::ppc::CallGuest(orig, ctx, base);
     return;
   }
   const Region src = Source(which, ctx);
@@ -110,7 +110,7 @@ void Checked(int which, const char* name, PPCFunc* hand, PPCFunc* orig, PPCConte
   hand(c_hand, base);
   for (int i = 0; i < n; ++i) after_hand[i].assign(base + rg[i].ea, base + rg[i].ea + rg[i].size);
   for (int i = n - 1; i >= 0; --i) std::memcpy(base + rg[i].ea, before[i].data(), rg[i].size);  // all read first
-  orig(ctx, base);  // the generated code's result is the one kept
+  rex::ppc::CallGuest(orig, ctx, base);  // the generated code's result is the one kept
   bool same = c_hand.r1.u64 == ctx.r1.u64 && c_hand.r3.u64 == ctx.r3.u64;
   int bad = -1;
   uint32_t off = 0;

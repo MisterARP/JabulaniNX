@@ -62,8 +62,13 @@ ZONES = [
     (22260, 22299, 1928, '22260 -> 24188 (Swap), BehaviorFlags 22264 -> 24192 (CreateDevice, InitializeApiState, '
                          'XenonGpu_Initialize)'),
 ]
-EXPLICIT = {0x5700: 0x5F00}  # kDeviceAllocSize: CreateDevice allocates 24320 bytes (li r3,24320)
-NOT_OFFSETS = {0x3FFF, 0x4000, 0x3C00, 0x2B00, 16383, 16384, 11776, 12000, 15000, 20000, 21119}
+EXPLICIT = {
+    0x5700: 0x5F00,  # kDeviceAllocSize: CreateDevice allocates 24320 bytes (li r3,24320)
+    0x3430: 0x350C,  # off::SegmentWrite (port 2179): the field the game's segment writers store, +220 and not the zone's +224
+                     # (tools/unhooked_d3d_check.py over generated/fifadll, 2026-12-30)
+}
+# (2026-12-30: 0x3800 mode control bits, 0x5555 a bit mask, 0x4550 'PE', 16000 microseconds, 19999 / 20480 counts)
+NOT_OFFSETS = {0x3800, 0x5555, 0x4550, 16000, 19999, 20480, 0x3FFF, 0x4000, 0x3C00, 0x2B00, 16383, 16384, 11776, 12000, 15000, 20000, 21119}
 SKIP_FILES = {'shaders/host/ffx/ffx_a.h', 'banjo_renut_tuning.cpp', 'banjo_renut_record.cpp', 'render/pipeline.cpp', 'render/surfaces.cpp'}
 
 # Beautiful Katamari's guest data -> FIFA World Cup 2010's (fifadllzf image, base 0x82300000).
@@ -85,9 +90,10 @@ DATA = {
 FIXUPS = [
     # FIFA asks for D3DPRESENT_INTERVAL_ONE: 60 frames a second on the 360. Paced as "Off" it ran at the display's
     # refresh (144 on the owner's PC) and its simulation with it: the match clock ran more than twice as fast.
+    # (2026-12-30, the base's port 1761 does this on the PC with frame_cap_game_one_refresh; the console as before.)
     ('../../katamari_keys.cpp',
-     'const int fps = interval == 2 ? 30 :',
-     'const int fps = interval == 1 ? 60 : interval == 2 ? 30 :'),
+     '  constexpr bool one_refresh = false;  // (its display paces it)',
+     '  constexpr bool one_refresh = true;  // (jabulaninx: paced at 60 on the console too, as beta 1)'),
     # The Switch: libnx's default window, replaced here (its three functions), is in the game module, whose hidden
     # symbols rexglue_switch_link_module makes local: libnx's own default_window.o was linked as well, and the
     # renderer's nwindowGetDefault returned a window never created (dkSwapchainCreate failed at the first boot).
@@ -101,11 +107,7 @@ FIXUPS = [
      '__attribute__((visibility("default"))) void __nx_win_init(void) {'),
     ('../display_sync.cpp', 'void __nx_win_exit(void) {',
      '__attribute__((visibility("default"))) void __nx_win_exit(void) {'),
-    # The device's private words the render thread never reads end at the 64-byte boundary before the vertex
-    # declaration: Katamari's 11776 (declaration at 11812) is 11968 here (declaration at 11992 = 0x2ED8). The count
-    # of compared chunks follows from the layout (the snapshot's size differs too), so it is not pinned.
-    ('backend/queued.cpp', 'kDeltaPrivateUnreadBegin = 10880, kDeltaPrivateUnreadEnd = 11776;',
-     'kDeltaPrivateUnreadBegin = 10880, kDeltaPrivateUnreadEnd = 11968;  // (jabulaninx: 11776->11968)'),
+    # The count of compared chunks follows from the layout (the snapshot's size differs), so it is not pinned.
     ('backend/queued.cpp', 'static_assert(kDeltaReadChunks.count == 39);',
      'static_assert(kDeltaReadChunks.count > 0 && kDeltaReadChunks.count < kDeltaAllChunks.count);  // (jabulaninx: 39 is Katamari\'s)'),
     # A RENUT_HOOK_BISECT build (JNX_RENUT_HOOK_BISECT) also logs each hook's first call: the order the game reaches
@@ -140,20 +142,6 @@ void JnxRenutWatch(const char *hook);  // (jabulaninx: src/renut/jnx_renut_glue.
      'BANJO_RENUT_HOOK(sub_82723908, D3DLineTexture_LockRect_unused_hook);  // (jabulaninx: the unused r4 form)'),
     ('d3d/hooks/resource.cpp', 'BANJO_RENUT_HOOK(sub_82723DB8, D3DSurface_LockRect_hook);',
      'BANJO_RENUT_HOOK(sub_82723DB8, D3DSurface_LockRect_unused_hook);  // (jabulaninx: the unused r4 form)'),
-    ('d3d/hooks/resource.cpp', '''// The lock entry points, which only pick the texture, slice and level.''',
-     '''// jabulaninx: the two lock entry points of an XDK that keeps the unused argument (D3D_Lock2DSurface's r4, passed on).
-void D3DLineTexture_LockRect_hook(u32 texture, u32 level, mapped_u32 locked_rect, mapped_u32 rect, u32 flags);
-void D3DSurface_LockRect_hook(u32 surface, mapped_u32 locked_rect, mapped_u32 rect, u32 flags);
-[[maybe_unused]] void D3DLineTexture_LockRect_unused_hook(u32 texture, u32 /*unused*/, u32 level,
-                                                          mapped_u32 locked_rect, mapped_u32 rect, u32 flags) {
-  D3DLineTexture_LockRect_hook(texture, level, locked_rect, rect, flags);
-}
-[[maybe_unused]] void D3DSurface_LockRect_unused_hook(u32 surface, u32 /*unused*/, mapped_u32 locked_rect,
-                                                      mapped_u32 rect, u32 flags) {
-  D3DSurface_LockRect_hook(surface, locked_rect, rect, flags);
-}
-
-// The lock entry points, which only pick the texture, slice and level.'''),
 ]
 
 SUBS = {
