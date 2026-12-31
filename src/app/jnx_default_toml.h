@@ -4,14 +4,14 @@
 // out/toml_big/big_default.toml: keep the two the same.
 inline constexpr char kJnxDefaultToml[] = R"JNXTOML(# JabulaniNX 0.9.9 (2026-12-31).
 # Clocks: CPU 1224 MHz (jnx_cpu_mhz; the system runs 1020), memory untouched (jnx_ram_mhz = 0); GPU 460.8 MHz in handheld, Nintendo's own profile (jnx_gpu_boost).
-# JabulaniNX (NRO big6 final, PGO jnx_pgo_3 + LTO; based on big5): no frame cap, free cores, a fixed 960x540 3D image. Play settings: the measurements are off
+# JabulaniNX (NRO big6 final, PGO jnx_pgo_3 + LTO; based on big5): no frame cap, free cores, a fixed 1280x720 image. Play settings: the measurements are off
 # (jnx_analisis = true turns them all on; an empty logs/rex/perfil_pilas.flag turns on the stack sampler).
 switch_thread_cores = ""
 vd_swap_min_interval_us = 0
 banjo_renut_dynamic_resolution_handheld = false
 banjo_renut_dynamic_resolution_docked = false
-banjo_renut_render_height_handheld = 540
-banjo_renut_render_height_docked = 540
+banjo_renut_render_height_handheld = 720
+banjo_renut_render_height_docked = 720
 
 jnx_display_at_render_height = true
 jnx_native_batch = true

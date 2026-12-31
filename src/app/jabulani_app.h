@@ -195,11 +195,11 @@ class JabulaniApp : public rex::ReXApp {
         // 30 fps.
         "banjo_renut_dynamic_gpu_ms = 31.0\n"
         // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
-        // stay at the display's size), no dynamic resolution.
+        // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720.
         "banjo_renut_dynamic_resolution_handheld = false\n"
         "banjo_renut_dynamic_resolution_docked = false\n"
-        "banjo_renut_render_height_handheld = 540\n"
-        "banjo_renut_render_height_docked = 540\n"
+        "banjo_renut_render_height_handheld = 720\n"
+        "banjo_renut_render_height_docked = 720\n"
         // NRO big5 (2026-12-19): play settings by default. The measurements (the sampling CPU profiler, the slow-frame
         // reports, the GPU profile) cost CPU and SD writes during play; jnx_analisis = true turns them all on
         // (jnx_app_switches.cpp), and logs/rex/perfil_pilas.flag the stack sampler. The log at warn: the info lines

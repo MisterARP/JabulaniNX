@@ -12,7 +12,7 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 > [!NOTE]
 > **Version 0.9.9.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
-> image and explains how to build the port on your PC. Matches run at about 58 FPS on a real Switch with the CPU
+> image and explains how to build the port on your PC. Matches run at about 58 FPS on a real Switch at 960×540 with the CPU
 > at its stock clock, with the game's own clock at 85 to 97 % of real time. Not verified yet: see [the current status](#current-status).
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
@@ -49,6 +49,8 @@ How to read it:
   were measured at 1020 MHz; 1224 MHz has not been measured yet.
 - You do not need [sys-clk](https://github.com/retronx-team/sys-clk). If yours has a profile for the game, that profile wins
   and the port sets nothing. To keep the CPU at stock, set `jnx_cpu_mhz = 0`.
+- **The default picture is 1280×720**, in handheld and in the dock. Every row above was measured at 960×540; the FPS at
+  1280×720 has not been measured yet. The settings menu changes it.
 - No FPS has been measured in the dock.
 
 ## Current status
@@ -63,6 +65,7 @@ This is version 0.9.9, as of December 31, 2026.
 - Your own downloadable content and squads file (see [below](#downloadable-content-and-squads)).
 - The Switch's buttons on screen; in the menus **A** accepts and **B** goes back.
 - An in-game settings menu: **L + R + −**.
+- The picture is 1280×720 by default (960×540 in beta 1).
 
 **Not verified yet**
 
@@ -142,7 +145,7 @@ recognises. No package is included here.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `540` | rendered lines (540 = 960×540) |
+| `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `720` | rendered lines: 720 = 1280×720; 540 = 960×540, less sharp and lighter for the GPU |
 | `frame_cap` | `"Off"` | `"Game"` brings back the game's own frame limiter |
 | `jnx_cpu_mhz` | `1224` | CPU clock, unless sys-clk has a profile for the game: 0 (stock), 1020, 1122, 1224, 1428, 1581 or 1785 |
 | `jnx_gpu_boost` | `true` | sets the GPU to 460.8 MHz in handheld, unless sys-clk has a profile for the game |
