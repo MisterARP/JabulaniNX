@@ -119,7 +119,12 @@ DECLARE_REX_FUNC(jnxh_sub_82A81E50);
 DECLARE_REX_FUNC(jnxn_sub_82A81E50);
 extern "C" REX_FUNC(sub_82A81E50) {
   if (jnx::glitch::On()) jnx::glitch::BeforePack(base, ctx.r3.u32, ctx.r5.u32);
-  if (HandMatrices())
+#if defined(REX_STORE_CARDS_OFF)
+  const bool hand = HandMatrices();
+#else
+  constexpr bool hand = false;  // it writes the render stream and marks no store cards; the generated code does
+#endif
+  if (hand)
     jnxh_sub_82A81E50(ctx, base);
   else
     jnxn_sub_82A81E50(ctx, base);

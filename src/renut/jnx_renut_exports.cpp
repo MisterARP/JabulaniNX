@@ -33,6 +33,14 @@ void S4CaptureRequest(int delay_ms, const char *why);  // render/draw.cpp
 }
 
 void JnxCreateDialogs(rex::ui::ImGuiDrawer *drawer);  // jnx_overlay.cpp
+#if defined(__SWITCH__)
+// jnx_game_menu.cpp
+void JnxConfigureFonts(ImFontAtlas *atlas);
+void JnxCreateGameMenu(rex::ui::ImGuiDrawer *drawer, const std::filesystem::path &config_path,
+                       rex::Runtime *(*runtime)(void *), rex::ui::ImmediateDrawer *(*immediate_drawer)(void *),
+                       void *user);
+void JnxDestroyGameMenu();
+#endif
 
 namespace {
 
@@ -86,6 +94,15 @@ const JnxRenutApi kApi = {
     &CaptureFrame,
     &renut::gpu::ShutdownRenderer,
     &JnxCreateDialogs,
+#if defined(__SWITCH__)
+    &JnxConfigureFonts,
+    &JnxCreateGameMenu,
+    &JnxDestroyGameMenu,
+#else
+    nullptr,
+    nullptr,
+    nullptr,
+#endif
 };
 
 }  // namespace

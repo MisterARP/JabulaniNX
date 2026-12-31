@@ -17,7 +17,11 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned
 #include "jnx_renut_loader.h"
 #endif
 #include "jnx_app_switches.h"
+#include "jnx_dlc.h"
 #include "jnx_pgo.h"
+#if defined(__SWITCH__)
+#include "jnx_switch_ui.h"  // the Switch's buttons in the game's screens
+#endif
 #include "jnx_default_toml.h"  // beta 1: the toml written on a first run
 
 #if defined(__SWITCH__)
@@ -79,7 +83,17 @@ class JabulaniApp : public rex::ReXApp {
   // big9 (2026-12-25): the profiler window (banjo_show_profiler, L3 + R3 with jnx_overlay_combo); none was created here.
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     if (const JnxRenutApi *renut = JnxRenutActive())
+    {
       if (renut->create_dialogs) renut->create_dialogs(drawer);
+      if (renut->create_game_menu)
+        renut->create_game_menu(
+            drawer, config_path(), [](void* self) { return static_cast<JabulaniApp*>(self)->runtime(); },
+            [](void* self) { return static_cast<JabulaniApp*>(self)->immediate_drawer(); }, this);
+    }
+  }
+  void OnConfigureFonts(ImFontAtlas* atlas) override {
+    if (const JnxRenutApi *renut = JnxRenutActive())
+      if (renut->configure_fonts) renut->configure_fonts(atlas);
   }
   void OnWindowPixelSizeChanged(uint32_t pixel_width, uint32_t pixel_height) override {
     rex::ReXApp::OnWindowPixelSizeChanged(pixel_width, pixel_height);
@@ -99,7 +113,10 @@ class JabulaniApp : public rex::ReXApp {
     if (const JnxRenutApi *renut = JnxRenutActive()) renut->prepare_before_game();
   }
   void OnShutdown() override {
-    if (const JnxRenutApi *renut = JnxRenutActive()) renut->shutdown_renderer();
+    if (const JnxRenutApi *renut = JnxRenutActive()) {
+      if (renut->destroy_game_menu) renut->destroy_game_menu();
+      renut->shutdown_renderer();
+    }
     jnx::pgo::Stop();
     jnx::app::StopGpuBoost();
   }
@@ -111,7 +128,12 @@ class JabulaniApp : public rex::ReXApp {
 #endif
 
   // The config is loaded and logging not started yet: jnx_analisis turns the measurements (and the info log) on.
-  void OnPostConfig() override { jnx::app::ApplyAnalysisSwitch(); }
+  void OnPostConfig() override {
+    jnx::app::ApplyAnalysisSwitch();
+#if defined(__SWITCH__)
+    jnx::switch_ui::Install();
+#endif
+  }
 
   // The PGO-instrumented build (JNX_PGO=generate, src/app/jnx_pgo.cpp) saves its counts to pgo/ next to the NRO every
   // 2 minutes, when the game loses focus (the HOME menu: it may be closed from there) and at exit; nothing otherwise.
@@ -121,6 +143,8 @@ class JabulaniApp : public rex::ReXApp {
     blur::small_alloc::Enable();
 #endif
     jnx::pgo::Start();
+    // 0.9.9: the player's DLC packages and squads file (the "dlc" folder), before the game asks for its content.
+    jnx::dlc::Install(runtime());
   }
   void OnWindowFocusChanged(bool focused) override {
     if (!focused) jnx::pgo::DumpNow();
@@ -186,6 +210,9 @@ class JabulaniApp : public rex::ReXApp {
         // The host stack of each guest thread: 4 MB instead of the base's 8 (31 threads at once: ~124 MB back). 8 again
         // in the toml if a deep stack ever runs out.
         "switch_guest_stack_mb = 4\n"
+        // The in-game menu's buttons: with L and R held only - is kept from the game, so A, B, X and Y stay the
+        // match's (the base's A+B+X+Y+L+R keeps all four from it).
+        "input_menu_combo = \"L+R+MINUS\"\n"
         // Audio (docs/switch_roadmap.md, NRO B; the profiler of 2026-12-17): the EA mixer thread was busy 92 % of the
         // time on whatever core it got, behind the game threads at the same priority, and the owner heard dropouts.
         // It runs at a priority above the game threads (0x3B) and below the audio output and its worker (0x2A-0x2B),

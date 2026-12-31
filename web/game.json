@@ -48,5 +48,42 @@
     "default.xex": 888832,
     "fifadllzf.xex": 9629696,
     "nxeart": 983040
+  },
+  "packs": {
+    "dlc": [
+      {
+        "id": "8f6f6d4d4f3d28a5a5889c4046b914bb8898a8af",
+        "name": "Official Kits Update",
+        "en": "updated 2010 kits for several national teams",
+        "es": "uniformes de 2010 actualizados de varias selecciones",
+        "fr": "maillots 2010 mis à jour de plusieurs sélections",
+        "file": "8F6F6D4D4F3D28A5A5889C4046B914BB8898A8AF45"
+      },
+      {
+        "id": "557660ea17e1967382729c67a711562b9ea7acc4",
+        "name": "Flag Themed Ball Updates",
+        "en": "four balls with flag designs",
+        "es": "cuatro balones con diseños de banderas",
+        "fr": "quatre ballons aux couleurs de drapeaux",
+        "file": "557660EA17E1967382729C67A711562B9EA7ACC445"
+      },
+      {
+        "id": "65c9d6100ba4c843de7bb1fe9ee86ef0da5d5827",
+        "name": "2010 FIFA World Cup South Africa Adboards",
+        "en": "a new adidas board around the pitch",
+        "es": "una valla nueva de adidas en el campo",
+        "fr": "un nouveau panneau adidas au bord du terrain",
+        "file": "65C9D6100BA4C843DE7BB1FE9EE86EF0DA5D582745"
+      }
+    ],
+    "squad": [
+      {
+        "id": "65284629528acb3c3bdc2fd816ce679c9234fd93",
+        "name": "Squads0 20100612123506",
+        "en": "EA's squads of 12 June 2010",
+        "es": "las alineaciones de EA del 12 de junio de 2010",
+        "fr": "les effectifs d'EA du 12 juin 2010"
+      }
+    ]
   }
 }

@@ -11,10 +11,9 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > you build from it is for your console only: do not share it.
 
 > [!NOTE]
-> **Version 0.9.9 is running on a real Switch and is in its final tests** (December 31, 2026): see
-> [what changes](#version-099-in-final-tests). It is not out yet. The
-> **[installer page](https://misterarp.github.io/JabulaniNX/)** and the source on this branch are still **beta 1**. Not
-> verified yet: a `.nro` made by the installer, on a console, and a full match with 0.9.9.
+> **Version 0.9.9.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
+> image and explains how to build the port on your PC. Matches run at about 58 FPS on a real Switch with the CPU
+> at its stock clock, with the game's own clock at 85 to 97 % of real time. Not verified yet: see [the current status](#current-status).
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -28,111 +27,78 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 Other editions have different code addresses and do not work. `python -I tools/xex_check.py game` checks an extracted
 copy.
 
-## Version 0.9.9, in final tests
-
-The developer's build on a Switch OLED in handheld mode, 960×540, CPU against CPU, one session of two minutes per row:
-
-| Build | Clocks (CPU / GPU / memory) | Match, average FPS | Game speed | Walk-out, average FPS | Audio cuts |
-|---|---|---|---|---|---|
-| **0.9.9's base** | 1020 / 307.2 / 1331 MHz (stock) | **57.9** | **97 %** | 37 | none |
-| Beta 1 | 1020 / 460.8 / 1331 MHz | 54.3 | about 50 % | 24.4 | 0.1–0.2 per second |
-
-*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. Beta 1 felt like slow
-motion because of it.
-
-**Clocks of 0.9.9.** The port will set them itself: CPU 1224 MHz (a 20 % overclock over the usual 1020) in handheld and in
-the dock, GPU 460.8 MHz in handheld, memory at stock. The FPS at those clocks has not been measured yet.
-
-**Works on the console**
-
-- Your own downloadable content and squads file, from the `dlc` folder: Official Kits Update, Flag Themed Ball Updates,
-  the Adboards update and EA's squads of June 12, 2010. Your saved squads are not touched.
-- Final can be chosen as the match type from the start; round of 16, quarter-final and semi-final open the same way and are
-  still to be tried.
-- The Classic XI and adidas U11 teams are available.
-- The Switch's buttons on screen, with **A** to accept and **B** to go back, and an in-game settings menu.
-
-**Before it comes out**
-
-- A full match, and saving and loading, with this version.
-- The FPS at 1224 MHz, and the port setting its clocks by itself.
-- A full build with the new installer on Windows. It will ask only for your ISO, plus the DLC and squads if you have them,
-  and will have an update mode for those who already have the game on their card. In Spanish, English and French.
-
 ## Tested clocks and average FPS
 
-Beta 1 on a Switch OLED in handheld mode, 960×540, GPU at 460.8 MHz, memory at stock, CPU against CPU:
+Version 0.9.9 on a Switch OLED in handheld mode, 960×540, CPU at 1020 MHz and memory at 1331 MHz (both stock). CPU against CPU, one session of two minutes per row:
 
-| CPU clock | Match, average FPS | Match, 1% low | Walk-out, average FPS | Audio cuts per second | Highest SoC temperature | Sessions |
+| Build | GPU clock | Match, average FPS | Frames over 33 ms | Game speed | Walk-out, average FPS | Audio cuts |
 |---|---|---|---|---|---|---|
-| **1020 MHz (stock)** | **54.3** | 24.3 | 24.4 | 0.1–0.2 | 40 °C | 2 |
-| 1326 MHz | **59.8** | 28.6 | 28.2 | 0.0 | 41 °C | 1 |
-| 1581 MHz | **59.2** | 30.6 | 35.9 | 0.0 | 42 °C | 1 |
+| The developer's build (with a console profile) | 307.2 MHz | **57.9** | 0.1 % | 97 % | 37 | none |
+| **What the installer makes** (no console profile, an earlier build) | 460.8 MHz | **58.6** | 0.6 % | 85 % | 37.7 | none in the match |
+| The developer's earlier build (with a console profile) | 460.8 MHz | **58.5** | 0.16 % | 93 % | 39.0 | none |
+| Beta 1, for comparison (with a console profile) | 460.8 MHz | 54.3 | 2.7 % | about 50 % | 24.4 | 0.1–0.2 per second |
 
 How to read it:
 
-- The match average covers the first minute of play. The two stock sessions gave 55.0 and 53.5 FPS.
-- There is a single session per overclock, so 1326 and 1581 MHz are a tie in the match. The higher clock does help the
-  walk-out.
-- 460.8 MHz is one of the GPU's official handheld clocks, but the port gets 307.2 MHz unless something raises it. In
-  these tests [sys-clk](https://github.com/retronx-team/sys-clk) did. Without sys-clk, set `jnx_gpu_boost = true` in
-  `jabulaninx.toml`.
-- These builds used a profile (PGO) recorded on the console. A build without it is expected to be slower.
-- **Overclocking is optional and at your own risk.** The port never changes the CPU clock; you set it with sys-clk.
-- No FPS has been measured in the dock. The developer played there at stock clocks and found it very similar to
-  handheld.
+- **Game speed** is how fast the match itself advances: at 100 % a second of the match clock lasts what it lasts on the
+  Xbox 360. Below that the picture stays smooth but play is a little slow. It was the main fault of beta 1.
+- The first row was measured on the developer's build without the profile, made from the same source. A `.nro` made by
+  the installer itself has not been measured.
+- **Version 0.9.9 sets its own clocks:** CPU 1224 MHz, a 20 % overclock over the 1020 MHz of any game, in handheld and in
+  the dock; GPU 460.8 MHz, one of its official handheld clocks, in handheld. The memory stays at stock. The rows above
+  were measured at 1020 MHz; 1224 MHz has not been measured yet.
+- You do not need [sys-clk](https://github.com/retronx-team/sys-clk). If yours has a profile for the game, that profile wins
+  and the port sets nothing. To keep the CPU at stock, set `jnx_cpu_mhz = 0`.
+- No FPS has been measured in the dock.
 
 ## Current status
 
-This is beta 1, as of December 25, 2026.
+This is version 0.9.9, as of December 31, 2026.
 
-**Works on the console**
+**New since beta 1**
 
-- Starts reliably (3 of 3 boots in the final check), with menus and intro videos.
-- CPU against CPU matches with audio, in short sessions.
-- Settings are saved and loaded.
-- Handheld mode and dock (the dock was tried by the developer, without measuring it).
-- A second controller, paired from the menu, is detected as player 2.
-- The image is rendered at a fixed 960×540, in handheld and docked.
+- Game speed, at the stock CPU clock, from about half to 85–97 % of real time, and a walk-out about 14 FPS faster.
+- Round of 16, quarter-final, semi-final and final can be chosen in Kick-Off from the start, and the Classic XI and
+  adidas U11 teams are available.
+- Your own downloadable content and squads file (see [below](#downloadable-content-and-squads)).
+- The Switch's buttons on screen; in the menus **A** accepts and **B** goes back.
+- An in-game settings menu: **L + R + −**.
 
 **Not verified yet**
 
-- A `.nro` made by the installer, on a console. The console results here come from the developer's own build of the same
-  source, which also uses a performance profile (PGO); yours may run slower.
-- A full match from start to finish.
+- A `.nro` made by the installer, on a console.
+- A full match from start to finish with this version.
 - Saving a tournament in progress.
 - A match with two controllers.
 
 **Known issues**
 
-- The walk-out runs at about 24 FPS at stock clocks, with occasional audio gaps (less than one per second).
+- Play is still a little slower than real time at the stock CPU clock (at 1224 MHz, not measured yet).
+- The walk-out runs at about 38 FPS.
 - For an instant, a stretched triangle or cyan dots can appear.
 - Hitches on scene changes, and long loading times.
 - A controller counted as player 2 gets the game's gamer profile notice and cannot save.
 
-**Next:** [version 0.9.9](#version-099-in-final-tests). See [docs/roadmap.md](docs/roadmap.md).
+See [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
 ## Installation
 
-You need Windows 10 or 11, Python 3.10 or newer, [devkitPro](https://devkitpro.org/wiki/Getting_Started) with *Switch
-Development*, about 15 GB free plus 7 GB for the game data, and your ISO.
+You need a PC with Windows 10 or 11, about 35 GB free, about 16 GB of memory, internet and your ISO. Python,
+devkitPro and the rest are fetched by themselves into the installer's own folder; nothing is installed in Windows.
 
-1. Download this repository (**Code → Download ZIP**) and unzip it in a short path, such as `C:\JabulaniNX`.
-2. Double-click **`Install JabulaniNX.bat`**. A page opens in your browser, served only from your own PC.
-3. Paste the path of your ISO and click **Build the port**. The installer:
-   1. checks that the disc is the supported edition;
-   2. downloads the base this port is built on and applies `patches/`;
-   3. gets the build tools (built by this repository's `host-tools` workflow);
-   4. translates the game's code to C++ and its 357 shaders for the Switch's GPU;
-   5. compiles `jabulaninx.nro`, about 40 minutes on a 12-thread PC and hours on a slower one, with
-      about 9 GB of memory: you can close it and go on later;
-   6. leaves a clean folder in `output/switch`, with only the port, its default settings and your disc's files.
-4. Copy `output/switch` to the root of your microSD card.
+1. Open the **[installer page](https://misterarp.github.io/JabulaniNX/)** (Spanish, English or French) on that PC and put
+   in your disc image. If you have them, add the game's DLC and a squads file too.
+2. Click **Build my port** and open the `JabulaniNX.bat` it downloads. A browser cannot compile a game, so this small
+   program does the work on your PC, in the folder `JabulaniNX` of the drive with the most free space. If the browser asks
+   whether the page may connect to apps on your device, allow it.
+3. Wait: several hours the first time. The page shows each step. You can stop it and go on later by opening `JabulaniNX.bat` again.
+4. Put in your microSD card and click it on the page.
 
-Without a browser: `python installer/build.py "path\to\your.iso"`.
+Your files never go to the internet: the page hands them to the program on your own PC (`127.0.0.1`), which only answers
+this page. If your browser does not allow that, the program opens its own copy of the page.
 
-The [web page](https://misterarp.github.io/JabulaniNX/) checks a disc image in the browser and copies its data straight
-to the microSD card, which can be done while the PC builds. It uploads nothing.
+From a copy of this repository, open **`Install JabulaniNX.bat`**, or without a browser:
+`python installer/build.py "path\to\your.iso"`.
 
 ## On the Switch
 
@@ -154,13 +120,35 @@ The port writes `atmosphere/contents/<forwarder id>/exefs/main.npdm` for the ID 
 the fourth core is available from the forwarder's second launch. The built-in ID is `0570832665B3E000`: create your
 forwarder with it, or change the key to yours. Never use the ID of a real game.
 
+**Coming from beta 1:** choose **Update** on the installer page and put your card in the PC. You do not need the ISO: only the
+files that changed are replaced, and your saves and the settings you changed stay (the old file is kept as
+`jabulaninx.old.toml`). By hand, replace `jabulaninx.nro` and `deko3d_shaders.bin` together. A shader cache made for beta 1 does
+not work with this version. Delete `jabulaninx.toml` too: beta 1's
+settings would keep this version slower.
+
+### Downloadable content and squads
+
+Copy your own packages as they are to `sdmc:/switch/jabulaninx/dlc/`, or give them to the installer, which marks each one it
+recognises. No package is included here.
+
+| Package | File | What it adds |
+|---|---|---|
+| Official Kits Update | `8F6F6D4D4F3D28A5A5889C4046B914BB8898A8AF45` | updated 2010 kits for several national teams |
+| Flag Themed Ball Updates | `557660EA17E1967382729C67A711562B9EA7ACC445` | four balls with flag designs |
+| 2010 FIFA World Cup South Africa Adboards | `65C9D6100BA4C843DE7BB1FE9EE86EF0DA5D582745` | a new adidas board |
+| EA's squads of 12 June 2010 | `Squads0 20100612123506` | added once as a new save, for Load Squads |
+
 ### Settings (`jabulaninx.toml`)
 
-| Key | Beta 1 | Meaning |
+| Key | Default | Meaning |
 |---|---|---|
 | `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `540` | rendered lines (540 = 960×540) |
 | `frame_cap` | `"Off"` | `"Game"` brings back the game's own frame limiter |
-| `jnx_gpu_boost` | `false` | `true` sets the GPU to 460.8 MHz in handheld when sys-clk is not running |
+| `jnx_cpu_mhz` | `1224` | CPU clock, unless sys-clk has a profile for the game: 0 (stock), 1020, 1122, 1224, 1428, 1581 or 1785 |
+| `jnx_gpu_boost` | `true` | sets the GPU to 460.8 MHz in handheld, unless sys-clk has a profile for the game |
+| `jnx_unlock_match_types`, `jnx_unlock_classic_xi`, `jnx_unlock_adidas_u11` | `true` | `false` brings back the game's own locks |
+| `jnx_menu_confirm_a` | `true` | in the menus A accepts and B goes back; `false` swaps them |
+| `input_menu_combo` | `"L+R+MINUS"` | opens the settings menu |
 | `input_single_player` | `false` | `true` lets every controller drive player 1 (no local multiplayer) |
 | `four_core_mode` | `true` | uses the fourth core when a forwarder provides it |
 | `jnx_analisis` | `false` | `true` writes detailed performance logs (slower) |
@@ -169,7 +157,7 @@ forwarder with it, or change the key to yours. Never use the ID of a real game.
 
 ```text
 installer/   local installer: builds the port on the player's PC
-web/         web page: checks the disc and prepares the microSD card
+web/         web page: checks the disc and prepares the microSD card (its pictures: tools/web/make_art.py)
 src/         the port's own code: host application, renderer glue and hand-optimised game functions
 config/      code generator manifest and overrides, and the list of graphics pipelines
 patches/     this port's changes to the reNut base, applied to a clean checkout

@@ -24,9 +24,15 @@ bool EnhancementActive(EnhancementGroup group, bool own_key) {
 }
 }  // namespace banjo
 
-// cpu/banjo_hot_guest.cpp: the generated code here marks no store cards (the base's generator option is off).
+// cpu/banjo_hot_guest.cpp: whether the generated code marks the store cards (tools/store_cards.py, JNX_STORE_CARDS).
+// The marks are the views-only, grouped ones (REX_CARD_VIEWS_ONLY, REX_CARD_GROUPS in the generated pch).
+#if defined(REX_STORE_CARDS_OFF)
 extern "C" const bool g_banjo_store_cards = false;
 extern "C" const bool g_banjo_card_groups = false;
+#else
+extern "C" const bool g_banjo_store_cards = true;
+extern "C" const bool g_banjo_card_groups = true;
+#endif
 
 namespace banjo {
 namespace hot {

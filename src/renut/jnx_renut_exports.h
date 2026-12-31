@@ -7,8 +7,12 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+
+struct ImFontAtlas;
 
 namespace rex {
+class Runtime;
 struct RuntimeConfig;
 namespace ui {
 class ImGuiDrawer;
@@ -35,6 +39,13 @@ struct JnxRenutApi {
   void (*shutdown_renderer)();
   // JabulaniNX (2026-12-25, big9): the app's ImGui dialogs (the profiler window; src/renut/jnx_overlay.cpp).
   void (*create_dialogs)(rex::ui::ImGuiDrawer *drawer);
+  // JabulaniNX (2026-12-27): the base's in-game menu (src/renut/jnx_game_menu.cpp; null on the PC). The runtime and the
+  // drawer are asked for when the menu draws; destroy_game_menu goes before the ImGuiDrawer does.
+  void (*configure_fonts)(ImFontAtlas *atlas);
+  void (*create_game_menu)(rex::ui::ImGuiDrawer *drawer, const std::filesystem::path &config_path,
+                           rex::Runtime *(*runtime)(void *), rex::ui::ImmediateDrawer *(*immediate_drawer)(void *),
+                           void *user);
+  void (*destroy_game_menu)();
 };
 
 #define JNX_RENUT_API_SYMBOL "JnxRenutGetApi"

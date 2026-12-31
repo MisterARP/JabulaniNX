@@ -30,6 +30,48 @@ if(REXGLUE_PLATFORM_SWITCH OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     endif()
 endif()
 
+# The base's compile-time choices for a Switch build (its app/CMakeLists.txt, where each has its reason and its
+# measurement), 2026-12-30: until now only the one float mode above was taken over, and the rest ran in their older
+# forms. For the SDK, the renderer and the generated code alike, so they stand before the SDK. JNX_BASE_FORMS=OFF: none.
+if(REXGLUE_PLATFORM_SWITCH)
+    option(JNX_BASE_FORMS "The base's Switch compile-time forms (fixed context register, store cards, inline atomics)" ON)
+    # Not bit-exact (the last bits of a float may differ, as in NRO N4): each has its own switch.
+    option(JNX_VMX_FAST_ESTIMATES "vrsqrtefp / vrefp / vlogefp as AArch64 estimates, two Newton steps" OFF)
+    option(JNX_VMX_FUSED_MADD "vmaddfp / vnmsubfp as one fused multiply-add" OFF)
+    # The generated code must have been over tools/fixed_ctx.py (post_codegen.py's last steps).
+    option(JNX_FIXED_CTX "The guest registers' address in x27 for all game code" ${JNX_BASE_FORMS})
+    option(JNX_FIXED_CTX_CHECK "Test build: stop where host code enters the game without setting x27" OFF)
+    if(JNX_BASE_FORMS)
+        # (REX_CARD_*: how a store marks its page's card, exact; the cards themselves come with tools/store_cards.py.)
+        add_compile_definitions(REX_NX_SNAN_PASS REX_CARD_VIEWS_ONLY REX_CARD_DIRECT REX_CARD_BIT_TEST REX_CARD_STRAIGHT
+                                REX_QUIET_CARDS REX_INDIRECT_SHARED REX_TEXT_ALL_QUIET)
+        # GCC's default calls a helper for each atomic, which tests for LSE instructions the A57 does not have.
+        add_compile_options(-mno-outline-atomics)
+        # GCC 16.1's early register allocation pass miscompiles (sub_8282F274, the green bands of 2026-12-27).
+        add_compile_options(-mearly-ra=none)
+        add_link_options(-mearly-ra=none)
+    endif()
+    # Store cards (tools/store_cards.py): each guest store marks its page, and the renderer proves its cached vertex and
+    # index copies by the marks (banjo_renut_store_cards). OFF compiles the marks out. Functions written by hand that
+    # write geometry, indices or textures mark their pages too (src/native/jnx_store_cards.h).
+    option(JNX_STORE_CARDS "Guest stores mark their page's card, for the renderer's cached copies" OFF)
+    if(NOT JNX_STORE_CARDS)
+        add_compile_definitions(REX_STORE_CARDS_OFF)
+    endif()
+    if(JNX_VMX_FAST_ESTIMATES)
+        add_compile_definitions(REX_VMX_FAST_ESTIMATES)
+    endif()
+    if(JNX_VMX_FUSED_MADD)
+        add_compile_definitions(REX_VMX_FUSED_MADD)
+    endif()
+    if(JNX_FIXED_CTX)
+        add_compile_definitions(RENUT_FIXED_CTX)
+        if(JNX_FIXED_CTX_CHECK)
+            add_compile_definitions(RENUT_FIXED_CTX_CHECK)
+        endif()
+    endif()
+endif()
+
 add_subdirectory("${JNX_REXSDK_DIR}" rexglue-sdk)
 
 # The generated code's own options (rexglue.cmake): guest SEH scopes need asynchronous EH, and line tables keep the
@@ -48,6 +90,13 @@ endif()
 if(REXGLUE_PLATFORM_SWITCH AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     list(APPEND JNX_RECOMP_OPTIONS -ffp-contract=off -fno-strict-aliasing -fno-math-errno -fomit-frame-pointer)
 endif()
+# build N (2026-12-26): -fno-finite-loops on the recompiled code (the game DLL and the launcher): GCC may otherwise
+# assume a loop without side effects ends, and drop a guest spin-wait whose exit another thread makes. Per function
+# in the LTO stream, so the compile flag carries through the LTO link.
+option(JNX_NO_FINITE_LOOPS "-fno-finite-loops on the recompiled code (Switch, GCC)" OFF)
+if(JNX_NO_FINITE_LOOPS AND REXGLUE_PLATFORM_SWITCH AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND JNX_RECOMP_OPTIONS -fno-finite-loops)
+endif()
 if(JNX_RECOMP_DEBUG_INFO STREQUAL "none")
     list(APPEND JNX_RECOMP_OPTIONS $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-g0>)
 elseif(JNX_RECOMP_DEBUG_INFO STREQUAL "line-tables-only")
@@ -60,11 +109,30 @@ function(jnx_generated_sources module out_var)
     set(${out_var} ${GENERATED_SOURCES} PARENT_SCOPE)
 endfunction()
 
+function(jnx_host_sources target module)
+    jnx_generated_sources(${module} _jnx_generated)
+    get_target_property(_jnx_all ${target} SOURCES)
+    foreach(_jnx_s ${_jnx_all})
+        if(NOT _jnx_s IN_LIST _jnx_generated AND _jnx_s MATCHES "\\.cpp$" AND NOT _jnx_s MATCHES "jnx_native_plain")
+            set_property(SOURCE "${_jnx_s}" APPEND PROPERTY COMPILE_OPTIONS -UREX_GUEST_TU
+                         "--include=${CMAKE_SOURCE_DIR}/src/native/jnx_host_calls.h")
+            # The hand-written loops (the EA mixer above all) are made for -O3: the base builds everything with -O2, and
+            # the mixer then cost 10 % more per block on the console (test 50a: 4.94 ms against N3's 4.47).
+            if(_jnx_s MATCHES "/src/native/" AND REXGLUE_PLATFORM_SWITCH)
+                set_property(SOURCE "${_jnx_s}" APPEND PROPERTY COMPILE_OPTIONS -O3)
+            endif()
+        endif()
+    endforeach()
+endfunction()
+
 function(jnx_recomp_target target module)
     target_include_directories(${target} PRIVATE "${JNX_GENERATED_DIR}/${module}" "${CMAKE_SOURCE_DIR}/src")
     target_link_libraries(${target} PRIVATE rex::runtime)
     target_precompile_headers(${target} PRIVATE "${JNX_GENERATED_DIR}/${module}/${module}_pch.h")
     target_compile_options(${target} PRIVATE ${JNX_RECOMP_OPTIONS})
+    # The generated code (rex/ppc/func.h: plain calls, x27 reserved). The hand-written files of the same target take it
+    # back (jnx_host_sources, below): they enter the game's code through RexGuestCall.
+    target_compile_definitions(${target} PRIVATE REX_GUEST_TU=1)
     rexglue_apply_target_settings(${target})
 endfunction()
 
@@ -72,6 +140,13 @@ endfunction()
 # GCC's -O2 ran 30+ minutes on it (the base's BANJO_REGISTER_O0, port 158). It runs once at start.
 if(REXGLUE_PLATFORM_SWITCH)
     foreach(_jnx_module launcher fifadll)
+        file(STRINGS "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp" _jnx_table REGEX "REX_REGISTER_TABLE")
+        if(_jnx_table)  # the base's port 2630: a table of 8 bytes a function; never GIMPLE (it names the functions in asm)
+            set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
+                         APPEND PROPERTY COMPILE_DEFINITIONS REX_REGISTER_TABLE=1)
+            set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
+                         APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
+        endif()
         set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
                      APPEND PROPERTY COMPILE_OPTIONS -O0)
         set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_module}/${_jnx_module}_register.cpp"
@@ -79,17 +154,30 @@ if(REXGLUE_PLATFORM_SWITCH)
     endforeach()
 endif()
 
+# 2026-12-27 (green bands in the movies, A/N): GCC 16.1 -O3 miscompiles sub_8282F274 (the game's unaligned VMX copy,
+# which every chroma row of a movie frame takes) once guest accesses lose volatile (tools/pch_no_volatile.py): register
+# allocation overwrites the byte-reverse mask (a constant in GIMPLE) with a guest load and uses it as the tbl index, so
+# chroma bytes come out 0 (green). With volatile the file compiles right (fifadll_recomp.314.cpp checked at -S: 3
+# self-indexed tbl without, 0 with; the whole A ELF had this pattern only in that function). That file keeps volatile.
+# JNX_VOLATILE_SOURCES: the generated files that keep volatile guest accesses (no pch: they include it themselves).
+set(JNX_VOLATILE_SOURCES "fifadll/fifadll_recomp.107.cpp" CACHE STRING "Generated files compiled with volatile guest accesses")
+foreach(_jnx_vf ${JNX_VOLATILE_SOURCES})
+    set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_vf}" APPEND PROPERTY COMPILE_DEFINITIONS REX_GUEST_VOLATILE=volatile)
+    set_property(SOURCE "${JNX_GENERATED_DIR}/${_jnx_vf}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+endforeach()
+
 # Host executable: the app, the SDK's main and the recompiled launcher.
 jnx_generated_sources(launcher JNX_LAUNCHER_SOURCES)
 add_library(jabulaninx_launcher OBJECT ${JNX_LAUNCHER_SOURCES})
 jnx_recomp_target(jabulaninx_launcher launcher)
 
 if(WIN32)
-    add_executable(jabulaninx WIN32 src/app/main.cpp src/app/jabulani_app.h src/app/jnx_app_switches.cpp)
+    add_executable(jabulaninx WIN32 src/app/main.cpp src/app/jabulani_app.h src/app/jnx_app_switches.cpp src/app/jnx_dlc.cpp)
 else()
-    add_executable(jabulaninx src/app/main.cpp src/app/jabulani_app.h src/app/jnx_app_switches.cpp)
+    add_executable(jabulaninx src/app/main.cpp src/app/jabulani_app.h src/app/jnx_app_switches.cpp src/app/jnx_dlc.cpp)
 endif()
 if(REXGLUE_PLATFORM_SWITCH)
+    target_sources(jabulaninx PRIVATE src/app/jnx_switch_ui.cpp)  # the Switch's buttons in the game's screens
     target_sources(jabulaninx PRIVATE src/app/jnx_pgo.cpp)  # PGO counts (does nothing unless JNX_PGO=generate)
     # NRO big5: the base's per-thread small-block arena for the host's C++ allocations (blur_small_alloc_mb, 32 MB;
     # 0 in the toml: off), so the render thread's work items no longer wait on newlib's malloc lock.
@@ -155,6 +243,12 @@ if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_link_module)
         set(REXGLUE_SWITCH_MODULE_LTO_FLAGS -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec
             -fPIE -O3 -ffunction-sections -fdata-sections -flto=${JNX_SWITCH_LTO_JOBS} -flto-partition=balanced
             -ffp-contract=off -fno-strict-aliasing ${_jnx_pgo})
+        if(JNX_BASE_FORMS)
+            list(APPEND REXGLUE_SWITCH_MODULE_LTO_FLAGS -mearly-ra=none -mno-outline-atomics)
+        endif()
+        if(JNX_FIXED_CTX)
+            list(APPEND REXGLUE_SWITCH_MODULE_LTO_FLAGS -ffixed-x27)
+        endif()
     endif()
     rexglue_switch_link_module(jabulani_fifadllzf HOST jabulaninx)
 endif()
@@ -179,8 +273,8 @@ if(JNX_NATIVE_AUDIO AND JNX_NATIVE_AUDIO_FUNCS AND REXGLUE_PLATFORM_SWITCH)
     set(_jnx_native_audio "${JNX_GENERATED_DIR}/native/fifadll_native_audio.cpp")
     add_custom_command(OUTPUT "${_jnx_native_audio}"
         COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py"
-                --gen "${JNX_GENERATED_DIR}/fifadll" --out "${_jnx_native_audio}" ${JNX_NATIVE_AUDIO_FUNCS}
-        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_GENERATED_DIR}/fifadll/codegen.stamp"
+                --gen "${JNX_HAND_SOURCE_DIR}/fifadll" --out "${_jnx_native_audio}" ${JNX_NATIVE_AUDIO_FUNCS}
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_HAND_SOURCE_DIR}/fifadll/codegen.stamp"
         COMMENT "Native copies of the audio functions"
         VERBATIM)
     target_sources(jabulani_fifadllzf PRIVATE "${_jnx_native_audio}")
@@ -194,13 +288,18 @@ option(JNX_NATIVE_GAME "Native copies of the match's hot game functions (the Swi
 # sub_82A81E50 moved to the second batch (2026-12-18): its copy is the fallback of the hand-written one (JNX_HAND).
 # sub_82833540 moved to the second batch (2026-12-19): its copy is the fallback of the host memcpy (jnx_memcpy.cpp).
 set(JNX_NATIVE_GAME_FUNCS sub_82FF94D8 sub_8383F548)
-if(JNX_NATIVE_GAME AND REXGLUE_PLATFORM_SWITCH)
+# JNX_NATIVE_PLAIN (2026-12-30): localize_guest.py reads the generator's raw code, where every register is in ctx and a
+# return is a line of its own. Over code that has been through the base's post_codegen.py it loses results: a return
+# is "{ REX_CARD_FLUSH_G(); return; }" there and got no write-back of the locals. That code keeps its registers in
+# locals by itself, so the copies are not needed: jnxn_sub_X just enters the generated function. OFF: the raw code only.
+option(JNX_NATIVE_PLAIN "jnxn_ copies are the generated functions themselves (post_codegen.py's output)" ON)
+if(JNX_NATIVE_GAME AND NOT JNX_NATIVE_PLAIN AND REXGLUE_PLATFORM_SWITCH)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(_jnx_native_game "${JNX_GENERATED_DIR}/native/fifadll_native_game.cpp")
     add_custom_command(OUTPUT "${_jnx_native_game}"
         COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py"
-                --gen "${JNX_GENERATED_DIR}/fifadll" --out "${_jnx_native_game}" ${JNX_NATIVE_GAME_FUNCS}
-        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_GENERATED_DIR}/fifadll/codegen.stamp"
+                --gen "${JNX_HAND_SOURCE_DIR}/fifadll" --out "${_jnx_native_game}" ${JNX_NATIVE_GAME_FUNCS}
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_HAND_SOURCE_DIR}/fifadll/codegen.stamp"
         COMMENT "Native copies of the hot game functions"
         VERBATIM)
     target_sources(jabulani_fifadllzf PRIVATE "${_jnx_native_game}")
@@ -220,13 +319,23 @@ set(JNX_NATIVE_BATCH_FUNCS sub_82F2BB48 sub_832D7880 sub_82A36CB0 sub_826C63B8 s
 if(JNX_NATIVE_BATCH AND REXGLUE_PLATFORM_SWITCH)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(_jnx_native_batch "${JNX_GENERATED_DIR}/native/fifadll_native_batch.cpp")
+    if(JNX_NATIVE_PLAIN)
+        set(_jnx_native_batch "${CMAKE_BINARY_DIR}/jnx_native_plain.cpp")
+        set(_jnx_plain "// Written by cmake/JabulaniRexGlue.cmake (JNX_NATIVE_PLAIN)\n#include \"fifadll_pch.h\"\n")
+        foreach(_f IN LISTS JNX_NATIVE_BATCH_FUNCS)
+            string(APPEND _jnx_plain "extern \"C\" REX_FUNC(__imp__${_f});\n"
+                   "extern \"C\" REX_FUNC(jnxn_${_f}) { __imp__${_f}(ctx, base); }\n")
+        endforeach()
+        file(CONFIGURE OUTPUT "${_jnx_native_batch}" CONTENT "${_jnx_plain}" @ONLY)
+    else()
     add_custom_command(OUTPUT "${_jnx_native_batch}"
         COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py"
-                --gen "${JNX_GENERATED_DIR}/fifadll" --out "${_jnx_native_batch}" --prefix jnxn_ --no-override
+                --gen "${JNX_HAND_SOURCE_DIR}/fifadll" --out "${_jnx_native_batch}" --prefix jnxn_ --no-override
                 ${JNX_NATIVE_BATCH_FUNCS}
-        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_GENERATED_DIR}/fifadll/codegen.stamp"
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/native/localize_guest.py" "${JNX_HAND_SOURCE_DIR}/fifadll/codegen.stamp"
         COMMENT "Native copies of the second batch"
         VERBATIM)
+    endif()
     target_sources(jabulani_fifadllzf PRIVATE "${_jnx_native_batch}" "${CMAKE_SOURCE_DIR}/src/native/jnx_native_batch.cpp"
         "${CMAKE_SOURCE_DIR}/src/native/jnx_memcpy.cpp")
 endif()
@@ -237,8 +346,11 @@ endif()
 option(JNX_HAND "Hand-written game functions, switchable at run time (the Switch)" ON)
 if(JNX_HAND AND REXGLUE_PLATFORM_SWITCH)
     # The functions made from the recompiled code's own statements are never in the repository: each build writes them
-    # from its own generated code (tools/native/hand_sources.py, tools/native/recipes).
+    # from its own generated code (tools/native/hand_sources.py, tools/native/recipes). Their text comes from code
+    # generated with config/codegen/jabulani_manifest.toml, the options they were written on (JNX_HAND_TEXT_DIR), not
+    # from the optimised code of JNX_GENERATED_DIR.
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(JNX_HAND_TEXT_DIR "${CMAKE_SOURCE_DIR}/out/hand_text" CACHE PATH "Generated tree the hand functions are made from")
     set(_jnx_hand_dir "${JNX_GENERATED_DIR}/native/hand")
     set(_jnx_hand_made)
     foreach(_f matrices mixer mix_callers mix_94838 mix_8fc98 mix_round2)
@@ -248,9 +360,9 @@ if(JNX_HAND AND REXGLUE_PLATFORM_SWITCH)
         "${CMAKE_SOURCE_DIR}/tools/native/*.inc" "${CMAKE_SOURCE_DIR}/tools/native/recipes/*.recipe")
     add_custom_command(OUTPUT ${_jnx_hand_made}
         COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/native/hand_sources.py"
-                --gen "${JNX_GENERATED_DIR}/fifadll" --out "${_jnx_hand_dir}"
+                --gen "${JNX_HAND_TEXT_DIR}/fifadll" --out "${_jnx_hand_dir}"
         COMMAND ${CMAKE_COMMAND} -E touch ${_jnx_hand_made}
-        DEPENDS ${_jnx_hand_inputs} "${JNX_GENERATED_DIR}/fifadll/codegen.stamp"
+        DEPENDS ${_jnx_hand_inputs} "${JNX_HAND_TEXT_DIR}/fifadll/codegen.stamp"
         COMMENT "Hand-tuned game functions, from the recompiled code"
         VERBATIM)
     target_sources(jabulani_fifadllzf PRIVATE ${_jnx_hand_made}
@@ -260,14 +372,28 @@ if(JNX_HAND AND REXGLUE_PLATFORM_SWITCH)
         "${CMAKE_SOURCE_DIR}/src/native/jnx_hand_mix_cvars.cpp"
         "${CMAKE_SOURCE_DIR}/src/native/jnx_mix_silent.cpp"
         "${CMAKE_SOURCE_DIR}/src/native/jnx_mix_zero.cpp"
+        "${CMAKE_SOURCE_DIR}/src/native/jnx_mix_census.cpp"
+        "${CMAKE_SOURCE_DIR}/src/native/jnx_hand_lim4.cpp"
         "${CMAKE_SOURCE_DIR}/src/native/jnx_tick_sleep.cpp"
-        "${CMAKE_SOURCE_DIR}/src/native/jnx_frame_log.cpp")
+)
+endif()
+
+# Block 2A (beta 2): the per-iteration frame log (src/native/jnx_frame_log.cpp, toml jnx_frame_log) holds about ten
+# game functions behind strong overrides even with its key off: out of the normal build, a diagnostic build only.
+option(JNX_FRAME_LOG "Build the per-iteration frame log (src/native/jnx_frame_log.cpp); a diagnostic build only" OFF)
+if(JNX_FRAME_LOG AND JNX_HAND AND REXGLUE_PLATFORM_SWITCH)
+    target_sources(jabulani_fifadllzf PRIVATE "${CMAKE_SOURCE_DIR}/src/native/jnx_frame_log.cpp")
+elseif(JNX_HAND AND REXGLUE_PLATFORM_SWITCH)
+    # The light step meter (src/native/jnx_step_meter.cpp, toml jnx_step_meter): hooks only sub_8265B2F8, which the
+    # frame log also hooks, so it is built whenever the frame log is not.
+    target_sources(jabulani_fifadllzf PRIVATE "${CMAKE_SOURCE_DIR}/src/native/jnx_step_meter.cpp")
 endif()
 
 # The game's timed busy-wait as a host sleep (src/native/jnx_waits.cpp; jnx_wait_sleep, on by default) and the VP6
 # videos' frame timing, a log (src/native/jnx_video_timing.cpp; jnx_video_timing), kept until the videos are fixed.
 if(REXGLUE_PLATFORM_SWITCH)
     target_sources(jabulani_fifadllzf PRIVATE "${CMAKE_SOURCE_DIR}/src/native/jnx_waits.cpp"
+                                             "${CMAKE_SOURCE_DIR}/src/native/jnx_unlocks.cpp"
                                              "${CMAKE_SOURCE_DIR}/src/native/jnx_audio_client.cpp"
                                              "${CMAKE_SOURCE_DIR}/src/native/jnx_glitch_watch.cpp"
                                              "${CMAKE_SOURCE_DIR}/src/native/jnx_measure.cpp"
@@ -284,6 +410,30 @@ if(REXGLUE_PLATFORM_SWITCH)
     endif()
 endif()
 
+if(REXGLUE_PLATFORM_SWITCH)
+    jnx_host_sources(jabulani_fifadllzf fifadll)
+endif()
+
+# The machine-made copies of the hot functions (the base's tools/localize_native.py --bulk, written into
+# <generated>/fifadll/hot by tools/post_codegen.py from a console profile): each takes its function's symbol (the base's
+# SASRT_HOT_IN_PLACE), its guest registers in locals, its small callees inside. Off: the generated functions alone.
+option(JNX_HOT_COPIES "The hot functions' localized copies, in place of their generated functions" ON)
+file(GLOB _jnx_hot_headers "${JNX_GENERATED_DIR}/fifadll/hot/n_*.h")
+if(JNX_HOT_COPIES AND _jnx_hot_headers AND REXGLUE_PLATFORM_SWITCH)
+    list(LENGTH _jnx_hot_headers _jnx_hot_count)
+    set(_jnx_base_app "${JNX_REXSDK_DIR}/../app/src")
+    # the base's files name the generated header after its own project
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/jnx_hot/renut_pch.h" CONTENT "#pragma once\n#include \"fifadll_pch.h\"\n")
+    target_include_directories(jabulani_fifadllzf PRIVATE "${CMAKE_BINARY_DIR}/jnx_hot")
+    foreach(_k RANGE 0 11)
+        set(_jnx_shard "${_jnx_base_app}/cpu/banjo_hot_shard_${_k}.cpp")
+        target_sources(jabulani_fifadllzf PRIVATE "${_jnx_shard}")
+        set_property(SOURCE "${_jnx_shard}" APPEND PROPERTY COMPILE_DEFINITIONS
+                     BANJO_HOT_IN_PLACE=1 BANJO_HOT_GUARD_FORMS=0 SASRT_HOT_CARD_RUNS)
+        set_property(SOURCE "${_jnx_shard}" APPEND PROPERTY INCLUDE_DIRECTORIES "${_jnx_base_app}")
+    endforeach()
+    message(STATUS "JabulaniNX: ${_jnx_hot_count} hot functions as localized copies")
+endif()
 
 # Renut's native renderer in the game DLL (cmake/JabulaniRenut.cmake); off, the SDK's Xenos emulation draws.
 option(JNX_RENUT_RENDERER "Link Renut's native renderer (ported to this game) into the game DLL" OFF)
@@ -298,7 +448,7 @@ if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_add_nro)
     # never committed (assets/ is git-ignored).
     set(JNX_SWITCH_ICON "${CMAKE_SOURCE_DIR}/assets/switch/icon.jpg" CACHE FILEPATH "The NRO's icon (a 256x256 JPEG)")
     set(JNX_SWITCH_AUTHOR "JabulaniNX" CACHE STRING "The NRO's author field")
-    set(JNX_SWITCH_VERSION "beta 1" CACHE STRING "The NRO's version field (hbmenu shows it)")
+    set(JNX_SWITCH_VERSION "0.9.9" CACHE STRING "The NRO's version field (hbmenu shows it)")
     set(_jnx_icon_arg)
     if(EXISTS "${JNX_SWITCH_ICON}")
         set(_jnx_icon_arg ICON "${JNX_SWITCH_ICON}")
@@ -357,6 +507,9 @@ if(REXGLUE_PLATFORM_SWITCH)
     if(JNX_SWITCH_LTO)
         set(_jnx_lto_compile -flto -fno-fat-lto-objects)
         set(_jnx_lto_link -flto=${JNX_SWITCH_LTO_JOBS} -flto-partition=balanced -ffp-contract=off -fno-strict-aliasing)
+        if(JNX_FIXED_CTX)  # the link has to know the register before its first function (rex/ppc/fixed_ctx.h)
+            list(APPEND _jnx_lto_link -ffixed-x27)
+        endif()
         foreach(_t jabulani_fifadllzf jabulaninx_launcher jabulaninx plume rexruntime rexaudio rexcore rexfilesystem
                    rexinput rexui rexkernel rexgraphics rexsystem rexcpu)
             if(TARGET ${_t})
@@ -367,9 +520,10 @@ if(REXGLUE_PLATFORM_SWITCH)
         target_link_options(jabulaninx PRIVATE ${_jnx_lto_link})
         set(_jnx_sdk_src "${JNX_REXSDK_DIR}/src")
         foreach(_f core/threading_switch.cpp ui/switch_perf.cpp core/exception_handler_switch.cpp core/fiber_switch.cpp
-                   core/fixed_ctx_switch.cpp core/quiet_calls_switch.cpp)
+                   core/fixed_ctx_switch.cpp core/quiet_calls_switch.cpp
+                   core/library_calls_switch.cpp core/library_text_switch.cpp audio/celt_short.cpp)
             if(EXISTS "${_jnx_sdk_src}/${_f}")
-                set_property(SOURCE "${_jnx_sdk_src}/${_f}" TARGET_DIRECTORY rexcore rexui APPEND PROPERTY
+                set_property(SOURCE "${_jnx_sdk_src}/${_f}" TARGET_DIRECTORY rexcore rexui rexaudio APPEND PROPERTY
                              COMPILE_OPTIONS -fno-lto)
             endif()
         endforeach()
@@ -385,6 +539,13 @@ if(REXGLUE_PLATFORM_SWITCH)
         target_link_options(jabulaninx PRIVATE ${_jnx_pgo})
         if(JNX_PGO STREQUAL "generate")
             target_compile_definitions(jabulaninx PRIVATE JNX_PGO_GENERATE=1)
+        endif()
+        # The game code's inliner limits with a profile (the base's BANJO_SWITCH_INLINE_AUTO / _UNIT_GROWTH, sa2-nx's
+        # measurements). They touch no recorded profile. OFF: the compiler's own.
+        option(JNX_PGO_INLINE_LIMITS "max-inline-insns-auto 64 and inline-unit-growth 12 for the game code with a profile" ON)
+        if(JNX_PGO STREQUAL "use" AND JNX_PGO_INLINE_LIMITS)
+            set(_jnx_inline --param=max-inline-insns-auto=64 --param=inline-unit-growth=12)
+            target_compile_options(jabulani_fifadllzf PRIVATE "$<$<COMPILE_LANGUAGE:C,CXX>:${_jnx_inline}>")
         endif()
         message(STATUS "JabulaniNX: PGO ${JNX_PGO} (${_jnx_pgo_dir})")
     endif()

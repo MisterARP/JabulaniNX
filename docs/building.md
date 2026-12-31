@@ -10,10 +10,12 @@ Each step is skipped when its result is up to date. The output of every command 
 
 | Step | What it does |
 | --- | --- |
-| `check` | Hashes of both XEXs and the size of the disc's 44 files; devkitPro; free space. |
+| `check` | Hashes of both XEXs and the size of the disc's 44 files; free space. |
+| `kit` | Uses the PC's devkitPro, or puts one in `out/msys2` (Windows): MSYS2 and devkitPro's `switch-dev`, with its own package manager and keys. |
 | `base` | Downloads the reNut base at the commit in `installer/game.json` and applies `patches/renut_base`. |
 | `tools` | CMake, Ninja and Python packages in `out/python`; the host tools in `out/host_tools`. |
-| `codegen` | `rexglue` writes `generated/` (91,593 functions); `tools/native/hand_sources.py` recreates the hand-optimised ones. |
+| `codegen` | `rexglue` writes the game's 91,593 functions twice: `out/raw`, with guest registers in local variables, and `out/hand_text`, plainer, from which `tools/native/hand_sources.py` recreates the hand-optimised functions. |
+| `optimise` | `tools/codegen/optimise.py` runs the base's passes over `out/raw` and writes `generated/`: direct calls, fewer memory accesses, NEON forms and local copies of the hot functions. |
 | `shaders` | Extracts the game's 357 shaders and translates them to deko3d's GLSL. |
 | `cache` | Compiles the 2,171 variants of `config/shaders/pipeline_list.bin.xz` into `deko3d_shaders.bin`. |
 | `build` | CMake and devkitA64: `out/switch/.../jabulaninx.nro`. |
@@ -21,9 +23,19 @@ Each step is skipped when its result is up to date. The output of every command 
 
 ## Requirements
 
-- Python 3.10+ and [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. Beta 1 was
-  built with devkitA64's GCC 16.1.0; 15.2.0 also builds it.
+- `Install JabulaniNX.bat` brings its own Python (`out/py`) and devkitPro. To run `build.py` yourself: Python 3.10+, and
+  outside Windows [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. 0.9.9 was
+  built with devkitA64's GCC 15.2.0, and beta 1 with 16.1.0.
+- `-mearly-ra=none` (set by the build) is needed: GCC's early register allocation miscompiles one of the game's memory
+  copies, which shows as green bands in the videos.
 - `--no-lto` needs much less memory at the end of the build, and the game runs slower.
+
+## The installer page
+
+`web/` is the page, and `installer/install.py` the program that does its work, on `127.0.0.1:20100`. The page checks the
+files, hands over the disc's 44 files and the packages for the `dlc` folder, starts `build.py` and shows its progress. The
+program refuses any other site (`Host`, `Origin` and the `X-JNX` header) and any file that is not the disc's or a package.
+`web/JabulaniNX.bat` is what the page downloads: it gets this repository and runs `Install JabulaniNX.bat`.
 
 ## Host tools
 
@@ -31,7 +43,7 @@ Each step is skipped when its result is up to date. The output of every command 
 Windows and is the reference for building them yourself. On other systems, build them the same way and put them in
 `out/host_tools`; on Linux, `rexglue` needs clang 20 with libstdc++ 14 (clang 18 with libstdc++ 13 fails).
 
-XenosRecomp uses Microsoft's shader compiler. Beta 1 used v1.9.2609; another version gives different shader code.
+XenosRecomp uses Microsoft's shader compiler, v1.9.2609 here; another version gives different shader code.
 
 ## With a git checkout of the base
 
@@ -49,6 +61,6 @@ git apply --ignore-whitespace ../../patches/renut_base/*.patch
 
 ## Profile-guided optimisation
 
-Beta 1 was built with a profile recorded on the console (`-DJNX_PGO=generate`, then `tools/pgo/pgo_merge.py` and
-`-DJNX_PGO=use`). A profile only fits sources built at the same path, so it is not published. A build without it works,
-but is expected to be slower than the README's figures.
+The developer's build is compiled with a profile recorded on a console. The installer does not use one yet, so what it makes
+is a little slower. `tools/pgo/profile_apply.py` turns such a recording into the files GCC reads for another folder and
+compiler version; it has not been proven in a full build.

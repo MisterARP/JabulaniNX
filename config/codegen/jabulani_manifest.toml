@@ -1,4 +1,4 @@
-# JabulaniNX: ReXGlue code generation manifest (renut_nx_ultimate_base, SDK 0.10.0).
+# JabulaniNX: the text the hand functions are made from (tools/native/hand_sources.py), not compiled. The manifest (renut_nx_ultimate_base, SDK 0.10.0).
 #
 # The game is two XEXs, both built with XDK 2.0.9328 QFE 9:
 #   default.xex    = launcher (fifalauncherzf.exe), base 0x82000000, image 0x1F0000, XUI for the loading screens.
@@ -14,7 +14,7 @@ game_root = "../../game"
 
 [entrypoint]
 file_path = "../../game/default.xex"
-out_directory_path = "../../generated/launcher"
+out_directory_path = "../../out/hand_text/launcher"
 project_name = "launcher"
 includes = [
   "overrides/launcher_overrides.toml",
@@ -25,7 +25,7 @@ includes = [
 file_path = "../../game/fifadllzf.xex"
 # The launcher opens it as 'fifadllzf.xex', which the VFS resolves to game:\fifadllzf.xex (first PC run, 2026-12-16).
 guest_path = 'game:\fifadllzf.xex'
-out_directory_path = "../../generated/fifadll"
+out_directory_path = "../../out/hand_text/fifadll"
 project_name = "fifadll"
 # The pointer scan first: a later include's [functions] entry replaces an earlier one for the same address whole, and
 # the hand-checked overrides must win (0x82848484 lost its share_registers mark to the scan's plain bounds entry).

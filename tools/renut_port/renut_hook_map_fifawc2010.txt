@@ -115,3 +115,10 @@ sub_824F0150  82730440  D3DDevice_EndTiling: resolves through Resolve sub_827310
 # Optional, unhooked in the base (found on the way)
 # D3D_CDevice_AllocateInlineData 827326A8 (58, ref 58), D3DDevice_GetStreamSource 8271F810,
 # SetVertexShaderConstantI 82724510, SetPixelShaderConstantI 82724568 (aligned).
+#
+# Bound in the base since port 2179 (2026-12-30). None is linked in fifadllzf: tools/unhooked_d3d_check.py finds no other
+# function that writes a tiled frame's segments than the ones bound above.
+sub_824DA548  -         D3DDevice_DrawTessellatedVertices: not linked
+sub_824D97B8  -         D3DDevice_BeginIndexedVertices: not linked
+sub_824F0610  -         D3DDevice_BeginZPass: not linked
+sub_824F0958  -         D3DDevice_EndZPass: not linked

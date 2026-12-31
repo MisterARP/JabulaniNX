@@ -22,6 +22,8 @@
 #include <cstring>
 #include <cmath>
 #include <thread>
+#include <utility>
+#include <array>
 #include <vector>
 #include <atomic>
 #include <algorithm>
@@ -45,6 +47,17 @@ extern "C" void harness_trace(int id, const void* p, size_t n) {
   std::memcpy(e.bytes, p, n < 16 ? n : 16);
   if (g_trace[g_trace_sel].size() < 1000000) g_trace[g_trace_sel].push_back(e);
 }
+
+#if defined(JNX_LIM4_HARNESS)
+// The hand voice DSP (jnx_hand_mixer.cpp) asks the game's switches through these; here as the default toml sets them
+// (jnx_hand_mix_e5d0 = true, jnx_hand_mix_voice2 = true, jnx_hand_mix_check off, jnx_mix_silent = 0).
+uint32_t g_jnx_mix_voices = 0;
+bool JnxHandMixE5d0On() { return true; }
+bool JnxHandVoice2On() { return true; }
+bool JnxHandVoice2Check() { return false; }
+int JnxMixSilentMode() { return 0; }
+void JnxMixSilent(PPCContext&, uint8_t*, int, void (*)(PPCContext&, uint8_t*)) { std::abort(); }  // mode 0: never
+#endif
 
 namespace {
 
@@ -147,12 +160,24 @@ bool Commit(Arena& a, uint64_t offset) {
   uint64_t page = offset & ~uint64_t(kPage - 1);
   uint32_t idx = uint32_t(page / kPage);
   if (idx >= a.committed.size() || a.committed[idx]) return false;
-  if (!VirtualAlloc(a.base + page, kPage, MEM_COMMIT, PAGE_READWRITE)) return false;
-  a.committed[idx] = 1;
-  a.list.push_back(idx);
+  a.committed[idx] = 1;  // marked first: a thread killed after this point leaves a mark that Reset's scan finds
+  if (!VirtualAlloc(a.base + page, kPage, MEM_COMMIT, PAGE_READWRITE)) {
+    a.committed[idx] = 0;
+    return false;
+  }
+  a.list.push_back(idx);  // never allocates (the capacity is reserved)
   // the guest address of this host page (the physical window above 0xE0000000 sits 0x1000 higher)
   FillPage(a.base + page, uint32_t(page));
   return true;
+}
+
+// (2026-12-26) the same host stack below each run: the original and the copy run one after the other on the seed's
+// thread, so a host local read before it is written (seen as the same function giving two results in "self" mode,
+// 82F94838) would read the first run's leftovers in the second. A fixed pattern under both makes them equal.
+[[gnu::noinline]] void ScrubStack() {
+  volatile uint8_t buf[1u << 20];
+  std::memset(const_cast<uint8_t*>(buf), 0xA5, sizeof(buf));
+  __asm__ __volatile__("" : : "r"(buf) : "memory");
 }
 
 LONG CALLBACK OnFault(EXCEPTION_POINTERS* e) {
@@ -166,12 +191,32 @@ LONG CALLBACK OnFault(EXCEPTION_POINTERS* e) {
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
+// (2026-12-26) a seed's thread killed as endless (TerminateThread) may stop inside Commit, after marking a page
+// committed but before listing it: that page would then keep an old seed's contents in one arena only (seen as one
+// word differing between two runs of the same function, 82F94838 "self"). Reset therefore also scans the marks for
+// pages missing from the list (cheap: a byte a page) and counts them; the list's capacity is reserved up front so that
+// the fault handler never allocates (a thread killed inside the heap would leave its lock taken: the hang of the
+// first 500-seed run).
+uint64_t g_stray_pages = 0;
 void Reset(Arena& a) {
   for (uint32_t idx : a.list) {
     VirtualFree(a.base + uint64_t(idx) * kPage, kPage, MEM_DECOMMIT);
     a.committed[idx] = 0;
   }
   a.list.clear();
+  const uint8_t* m = a.committed.data();
+  const size_t n = a.committed.size();
+  for (size_t i = 0; i < n; i += 8) {
+    uint64_t w;
+    std::memcpy(&w, m + i, 8);
+    if (!w) [[likely]] continue;
+    for (size_t k = i; k < i + 8 && k < n; ++k) {
+      if (!a.committed[k]) continue;
+      VirtualFree(a.base + uint64_t(k) * kPage, kPage, MEM_DECOMMIT);
+      a.committed[k] = 0;
+      ++g_stray_pages;
+    }
+  }
 }
 
 void Refill(Arena& a) {
@@ -247,6 +292,11 @@ void PokeIndirect(uint32_t target, PPCFunc* f) {
   }
 }
 
+std::array<std::atomic<uint64_t>, 6>& TheCoverage94D8() {
+  static std::array<std::atomic<uint64_t>, 6> c{};
+  return c;
+}
+
 void Constrain(const char* name, PPCContext& c) {
   uint64_t h = Mix(g_seed * 131 + 5);
   if (!std::strcmp(name, "sub_82A81E50")) {
@@ -307,6 +357,122 @@ void Constrain(const char* name, PPCContext& c) {
     Poke32(co + 12, f2u(unitf(Mix(k + 3)) * 2));
     Poke32(co + 16, f2u(unitf(Mix(k + 4))));
   };
+#if defined(JNX_LIM4_HARNESS)
+  if (!std::strcmp(name, "sub_82F97B98") && (h >> 7) % 8 != 0) {
+    // (2026-12-26) jnx_hand_mix_lim4: seven seeds in eight the voice as the game has it, varied to cover the
+    // precomputed path and its refusals: 1-8 channels; linked (+92 != 0) one in four; the descriptors pointing at real
+    // planar buffers, in place one in six, channels overlapping (stride 128) one in eight; r6 (the cleared input) zero
+    // half the time, else its own buffer or one over the output; input samples in [-1, 1] (one in eight silent, one in
+    // eight with denormals); the per-channel states (+0, +32) small, some denormal; +64 / +72 (the threshold) / +76 /
+    // +80 in [0, 1], some zero or denormal. The 8 blocks of 32 samples carry the state from block to block.
+    const bool silent = (h >> 3) % 8 == 0, denorm = (h >> 3) % 8 == 1;
+    const uint32_t voice = c.r3.u32, bufs = c.r4.u32;
+    const uint32_t n = 1 + uint32_t(h >> 58) % 8;
+    c.r5.u64 = n;
+    const uint8_t linked = (h >> 40) % 4 == 0 ? uint8_t(1 + (h >> 42) % 255) : 0;
+    for (Arena& a : g_arena) {
+      Commit(a, voice + 92);
+      a.base[voice + 92] = linked;
+    }
+    const uint32_t inDesc = kDataWindow + 0x100000u + (uint32_t(h >> 9) & 0xFF0u);
+    const uint32_t outDesc = (h >> 6) % 6 == 0 ? inDesc : inDesc + 0x1000u;
+    const uint32_t stride = (h >> 45) % 8 == 0 ? 128u : 256 + 8 * (uint32_t(h >> 13) % 3);
+    const uint32_t inData = kDataWindow + 0x110000u + (uint32_t(h >> 16) & 0xFFF0u);
+    const uint32_t outData = kDataWindow + 0x130000u + (uint32_t(h >> 32) & 0xFFF0u);
+    Poke32(bufs + 28, inDesc);
+    Poke32(bufs + 32, outDesc);
+    Poke32(inDesc + 4, inData);
+    Poke32(outDesc + 4, outDesc == inDesc ? inData : outData);
+    for (uint32_t d : {inDesc, outDesc}) {
+      for (Arena& a : g_arena) {
+        Commit(a, d + 14);
+        a.base[d + 14] = uint8_t(stride >> 8);
+        a.base[d + 15] = uint8_t(stride);
+      }
+    }
+    auto sample = [&](uint64_t k) -> uint32_t {
+      if (silent) return 0u;
+      if (denorm && Mix(k) % 4 == 0) return uint32_t(Mix(k + 7) & 0x807FFFFFu);  // a denormal, either sign
+      return f2u(unitf(Mix(k)));
+    };
+    for (uint32_t i = 0; i < stride * n + 256; ++i) Poke32(inData + 4 * i, sample(h * 3 + i));
+    const uint32_t r6m = uint32_t(h >> 47) % 4;
+    // r6 blocks 128-byte aligned three times in four (the precomputed path takes only those: the clear's footprint)
+    const uint32_t r6align = (h >> 50) % 4 ? 0xFF80u : 0xFFF0u;
+    c.r6.u64 = r6m < 2 ? 0u : r6m == 2 ? kDataWindow + 0x160000u + (uint32_t(h >> 20) & r6align) : outData;
+    Poke32(0x838F2DC0u, 16);  // the clear's (sub_828209C0) store stride, a game global: 16, one vector
+    if (c.r6.u32)
+      for (uint32_t i = 0; i < 256 * n; ++i) Poke32(c.r6.u32 + 4 * i, sample(h * 11 + i));
+    for (uint32_t i = 0; i < 16; ++i)
+      Poke32(voice + 4 * i, silent ? 0u
+                            : denorm && i % 3 == 0 ? uint32_t(Mix(h * 5 + i) & 0x007FFFFFu)
+                                                   : f2u((unitf(Mix(h * 5 + i)) + 1) * 0.25f));
+    // the function's scalar constants as the game has them (the envelope's a, b, d; the others it loads), not the
+    // page fill: NaN constants never happen in the game, and with two NaN operands which payload an fma keeps depends
+    // on how the compiler orders them
+    for (const auto& kc : {std::pair<uint32_t, uint32_t>{0x8248CC3Cu, 0x3B449C00u}, {0x8248CC38u, 0x219392EFu},
+                           {0x8248C890u, 0x3F7F3B64u}, {0x8248CD78u, 0xC00CCCCDu}, {0x8248CD80u, 0x4005BF0Au},
+                           {0x8248CD84u, 0x80000000u}, {0x8230280Cu, 0x3F800000u}, {0x82302804u, 0u}})
+      Poke32(kc.first, kc.second);
+    for (uint32_t off : {64u, 72u, 76u, 80u}) {
+      const uint64_t k = Mix(h * 13 + off);
+      Poke32(voice + off, k % 16 == 0 ? 0u : k % 16 == 1 ? uint32_t(Mix(k) & 0x007FFFFFu)
+                                                         : f2u((unitf(Mix(k + 1)) + 1) * 0.5f));
+    }
+  }
+#endif
+  if (!std::strcmp(name, "sub_82FF94D8") && !std::getenv("JNX_RANDOM_94D8")) {  // env: the old random words
+    // (2026-12-26) as its caller (sub_83013DF0) has it: r3 an object (+8 -> a descriptor: +2 / +4 the two runs'
+    // counts of output vectors, each run four at a time then one at a time; +6..+13 signed bytes, a scale and an
+    // offset), r4 float samples (64 bytes in per 16 out, 4-byte aligned, any 16-byte phase), r5 a table row (r5 & 7,
+    // 128 bytes at 0x83941F50, filled at run time: floats in [-1, 1] here), r6 the output (16-byte aligned; in place,
+    // trailing the input, one in eight). The counts bounded (0-100 each), with and without remainders; the
+    // descriptor and object apart from both buffers (the one-at-a-time loops reread them each vector). Random words
+    // gave counts from a wild pointer near 0 and loops of up to 0x383000 bytes.
+    const bool silent = (h >> 3) % 8 == 0, denorm = (h >> 3) % 8 == 1;
+    const uint32_t obj = kDataWindow + 0x100000u + (uint32_t(h >> 8) & 0xFF0u);
+    const uint32_t desc = obj + 0x200u + (uint32_t(h >> 20) & 0xF0u);
+    auto count = [&](uint64_t k) -> uint32_t {
+      switch (k % 4) {
+        case 0: return uint32_t(k >> 8) % 4;               // the short run: one at a time only (or none)
+        case 1: return 4 * (1 + uint32_t(k >> 8) % 25);    // whole groups
+        default: return uint32_t(k >> 8) % 101;           // any
+      }
+    };
+    const uint32_t n1 = count(Mix(h + 1)), n2 = count(Mix(h + 2));
+    Poke32(obj + 8, desc);
+    for (Arena& a : g_arena) {
+      Commit(a, desc);
+      a.base[desc + 2] = uint8_t(n1 >> 8);
+      a.base[desc + 3] = uint8_t(n1);
+      a.base[desc + 4] = uint8_t(n2 >> 8);
+      a.base[desc + 5] = uint8_t(n2);
+      for (uint32_t i = 6; i < 14; ++i) a.base[desc + i] = uint8_t(1 + Mix(h * 17 + i) % 127);
+    }
+    const uint32_t total = n1 + n2;
+    const uint32_t in = kDataWindow + 0x200000u + (uint32_t(h >> 28) & 0xFFFCu);
+    auto sample = [&](uint64_t k) -> uint32_t {
+      if (silent) return 0u;
+      if (denorm && Mix(k) % 4 == 0) return uint32_t(Mix(k + 7) & 0x807FFFFFu);
+      return f2u(unitf(Mix(k)));
+    };
+    for (uint32_t i = 0; i < 16 * total + 64; ++i) Poke32(in + 4 * i, sample(h * 3 + i));
+    c.r4.u64 = in;
+    c.r6.u64 = (h >> 44) % 8 == 0 ? (in & ~15u) : kDataWindow + 0x300000u + (uint32_t(h >> 46) & 0xFFF0u);
+    c.r5.u64 = uint32_t(h >> 50);
+    c.r3.u64 = obj;
+    const float k15b0[8] = {1.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f};  // the image's constants at 0x824D15B0
+    for (uint32_t i = 0; i < 8; ++i) Poke32(0x824D15B0u + 4 * i, f2u(k15b0[i]));
+    for (uint32_t i = 0; i < 256; ++i) Poke32(0x83941F50u + 4 * i, f2u(unitf(Mix(h * 19 + i))));
+    // the basic blocks run (13: entry, each run's group setup / group loop / one-at-a-time check / its loop, exit)
+    auto& cov = TheCoverage94D8();
+    cov[0].fetch_add(1);
+    if (n1 >= 4) cov[1].fetch_add(1);
+    if (n1 % 4) cov[2].fetch_add(1);
+    if (n2 >= 4) cov[3].fetch_add(1);
+    if (n2 % 4) cov[4].fetch_add(1);
+    if (n1 >= 4 && n1 % 4 && n2 >= 4 && n2 % 4) cov[5].fetch_add(1);
+  }
   if (!std::strcmp(name, "sub_82F941E8")) {
     // r3 state, r4 out, r5 in, r6 coefficients, r7 n: a multiple of 8 (7 seeds in 8; else the general case)
     const bool silent = (h >> 3) % 8 == 0;
@@ -658,6 +824,7 @@ int main(int argc, char** argv) {
       return 2;
     }
     a.committed.assign(size_t(kArenaSize / kPage) + 1, 0);
+    a.list.reserve(size_t(kArenaSize / kPage) + 1);
   }
   AddVectoredExceptionHandler(1, OnFault);
   g_mxcsr0 = _mm_getcsr();
@@ -677,6 +844,7 @@ int main(int argc, char** argv) {
     size_t pages = 0;
     for (int s = 0; s < seeds; ++s) {
       g_seed = first + uint64_t(s) * 1000003ull + uint64_t(&fn - kFuncs) * 7919ull;
+      if (std::getenv("JNX_REPEAT_SEED")) g_seed = first;  // 2026-12-26 debug: the same seed every run
       Reset(g_arena[0]);
       Reset(g_arena[1]);
       // one seed on a thread of its own: random memory can make a loop of the original endless (a count of
@@ -704,8 +872,10 @@ int main(int argc, char** argv) {
       g_trace[0].clear();
       g_trace[1].clear();
       g_trace_sel = 0;
+      ScrubStack();
       Result r0 = Run(fn.orig, c0, g_arena[0]);
       g_trace_sel = 1;
+      ScrubStack();
       Result r1 = Run(g_self ? fn.orig : fn.local, c1, g_arena[1]);
       ++*j.runs;
       if (g_abi) AbiMask(init, c0, c1);
@@ -765,7 +935,20 @@ int main(int argc, char** argv) {
         }
       }
       *j.pages += g_arena[0].list.size();
+      if (const char* dp = std::getenv("JNX_DUMP_PAGES")) {  // 2026-12-26 debug: arena 0's pages, in commit order
+        static int dn = 0;
+        char fnm[512];
+        std::snprintf(fnm, sizeof(fnm), "%s_%03d_%zu.txt", dp, dn++, g_arena[0].list.size());
+        if (FILE* f = std::fopen(fnm, "w")) {
+          for (uint32_t pg : g_arena[0].list) std::fprintf(f, "%08X\n", pg * kPage);
+          std::fclose(f);
+        }
+      }
+      if (std::getenv("JNX_TRACE_PAGES"))  // 2026-12-26 debug
+        std::printf("run pages %zu %zu %s\n", g_arena[0].list.size(), g_arena[1].list.size(), why.empty() ? (nan_seen ? "nan" : "ok") : "DIFF");
       if (why.empty() && nan_seen) ++*j.nan_only;
+      if (why.empty() && nan_seen && std::getenv("JNX_NAN_SEEDS"))  // 2026-12-26: which seeds (debug)
+        std::printf("nan-only seed %llu\n", (unsigned long long)g_seed);
       if (!why.empty() && !g_trace[0].empty()) {
         size_t n = std::min(g_trace[0].size(), g_trace[1].size()), k = 0;
         while (k < n && g_trace[0][k].id == g_trace[1][k].id && !std::memcmp(g_trace[0][k].bytes, g_trace[1][k].bytes, 16)) ++k;
@@ -821,6 +1004,13 @@ int main(int argc, char** argv) {
     std::printf("%-14s %5d runs compared (%d endless, dropped), %4d differ (%d more in NaN payloads only), %6.1f pages/run | original %9.3f ms, copy %9.3f ms: x%.2f\n", fn.name,
                 runs, endless, bad, nan_only, double(pages) / runs, t_orig, t_local, t_local > 0 ? t_orig / t_local : 0.0);
   }
+  if (g_stray_pages) std::printf("stray pages (left by killed seeds, now reset): %llu\n", (unsigned long long)g_stray_pages);
+  if (const uint64_t t = TheCoverage94D8()[0].load())
+    std::printf("sub_82FF94D8 realistic case, %llu runs: run 1 groups %llu, run 1 remainder %llu, run 2 groups %llu, "
+                "run 2 remainder %llu, all 13 blocks %llu\n", (unsigned long long)t,
+                (unsigned long long)TheCoverage94D8()[1].load(), (unsigned long long)TheCoverage94D8()[2].load(),
+                (unsigned long long)TheCoverage94D8()[3].load(), (unsigned long long)TheCoverage94D8()[4].load(),
+                (unsigned long long)TheCoverage94D8()[5].load());
   std::printf(failures ? "RESULT: %d runs differ\n" : "RESULT: every run identical%.0d\n", failures);
   return failures ? 1 : 0;
 }

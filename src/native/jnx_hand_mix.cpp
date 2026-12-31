@@ -35,6 +35,7 @@
 #include <simde/arm/neon/st1.h>
 
 #include "native/jnx_native_prelude.h"
+#include "native/jnx_mix_census.h"  // build N: toml jnx_mix_census, read-only
 
 #ifndef JNX_HAND_NAME
 #define JNX_HAND_NAME(name) jnxh_##name
@@ -268,6 +269,8 @@ bool Independent(const Ch* c, int k, uint32_t bytes, uint32_t co, uint32_t inDes
 // untouched; the other volatile ones are not read by the callers.
 extern "C" REX_FUNC(JNX_HAND_NAME(sub_82F95048)) {
   const uint32_t dst = ctx.r3.u32, src = ctx.r4.u32, n = ctx.r6.u32;
+  if (jnx::census::On()) [[unlikely]]  // every call; sub_82F96188's are told by their return address
+    jnx::census::BusAdd(base, uint32_t(ctx.lr), ctx.r30.u32, ctx.r31.u32, dst, src, n);
   if (((dst | src) & 0x7F) == 0 && (n & 0x3F) == 0) {
     if (n == 0 || !NoWrap(dst, uint64_t(n) * 4) || !NoWrap(src, uint64_t(n) * 4)) {
       JNX_HAND_FALLBACK(sub_82F95048)(ctx, base);
@@ -378,6 +381,10 @@ extern "C" REX_FUNC(JNX_HAND_NAME(sub_82F8E760)) {
 // Registers: r3 unchanged, as the original leaves it; f14-f31 untouched (the original saves and restores f20-f31).
 extern "C" REX_FUNC(JNX_HAND_NAME(sub_82F941E8)) {
   const uint32_t n = ctx.r7.u32;
+  if (jnx::census::On()) [[unlikely]] {
+    const jnx::census::Chan c1 = {ctx.r3.u32, ctx.r5.u32, ctx.r4.u32};
+    jnx::census::Biquad(jnx::census::kBiquad1, &c1, 1, n, ctx.r6.u32);
+  }
   if (!BiquadPath(ctx.r5.u32, n)) {
     JNX_HAND_FALLBACK(sub_82F941E8)(ctx, base);
     return;
@@ -397,6 +404,12 @@ namespace jnx::mix {
 // (states, samples, the coefficients, the descriptors, the count, the constant): then the order between them is unseen,
 // and each channel's values are the ones it gets alone. Returns the channel count the loop ended at; r3 is left as the
 // loop leaves it (the last channel's state; untouched with no channel).
+// build N census (jnx_mix_census.h): one biquad group as the census sees it
+inline void CensusGroup(jnx::census::BiquadKind kind, const Ch* g, uint32_t k, uint32_t n, uint32_t co) {
+  jnx::census::Chan c[4];
+  for (uint32_t i = 0; i < k; ++i) c[i] = {g[i].st, g[i].in, g[i].out};
+  jnx::census::Biquad(kind, c, k, n, co);
+}
 uint32_t BiquadChannels(PPCContext& ctx, uint8_t* base, uint32_t inDesc, uint32_t outDesc, uint32_t countEa,
                         uint32_t fixedCount, uint32_t states, uint32_t co, uint32_t n, uint32_t retLr) {
   auto count = [&]() -> uint32_t { return countEa ? uint32_t(REX_LOAD_U8(countEa)) : fixedCount; };
@@ -420,6 +433,7 @@ uint32_t BiquadChannels(PPCContext& ctx, uint8_t* base, uint32_t inDesc, uint32_
         ++k;
       }
       if (k == 4 && Independent(g, 4, bytes, co, inDesc, outDesc, countEa)) {
+        if (jnx::census::On()) [[unlikely]] CensusGroup(jnx::census::kBiquad4, g, 4, n, co);
         ctx.fpscr.disableFlushMode();
         BiquadK<4>(base, g, co, n);
         ctx.r3.u64 = g[3].st;  // sub_82F941E8 leaves r3 as it found it
@@ -427,6 +441,7 @@ uint32_t BiquadChannels(PPCContext& ctx, uint8_t* base, uint32_t inDesc, uint32_
         continue;
       }
       if (k >= 2 && Independent(g, 2, bytes, co, inDesc, outDesc, countEa)) {
+        if (jnx::census::On()) [[unlikely]] CensusGroup(jnx::census::kBiquad2, g, 2, n, co);
         ctx.fpscr.disableFlushMode();
         BiquadK<2>(base, g, co, n);
         ctx.r3.u64 = g[1].st;
@@ -457,6 +472,7 @@ uint32_t BiquadChannels(PPCContext& ctx, uint8_t* base, uint32_t inDesc, uint32_
 // r6 its coefficients, r7 n), lr as it came.
 void BiquadCascade(PPCContext& ctx, uint8_t* base, uint32_t states, uint32_t in, uint32_t b1, uint32_t b2, uint32_t b3,
                    uint32_t co, uint32_t n) {
+  if (jnx::census::On()) [[unlikely]] jnx::census::Biquad(jnx::census::kBiquadCascade, nullptr, 0, n, co);
   const uint32_t bytes = n * 4;
   const uint32_t st[4] = {states, states + 16, states + 32, states + 48};
   const uint32_t cs[4] = {co, co + 20, co + 40, co + 60};

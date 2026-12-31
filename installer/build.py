@@ -37,11 +37,19 @@ SWITCH = os.path.join(OUT, 'switch')
 SHADERS = os.path.join(OUT, 'renut_shader_dump')
 EXE = '.exe' if os.name == 'nt' else ''
 REQUIREMENTS = ['cmake==3.31.6', 'ninja==1.13.2', 'xxhash==4.1.0', 'backports.zstd==1.9.0']
-STEPS = [('check', 'Check the game and this PC'), ('base', 'Get the base and apply the patches'),
+STEPS = [('check', 'Check the game and this PC'), ('kit', 'Get the Switch compiler'),
+         ('base', 'Get the base and apply the patches'),
          ('tools', 'Get the build tools'), ('codegen', 'Translate the game code to C++'),
+         ('optimise', 'Optimise the translated code'),
          ('shaders', 'Translate the shaders'), ('cache', 'Compile the shader cache'),
          ('build', 'Build jabulaninx.nro'), ('package', 'Prepare the microSD folder')]
 SHADER_COUNT = 357
+NEEDED = ('default.xex', 'fifadllzf.xex', 'data0.big', 'data0.bh')  # what the build itself reads of the disc
+PASSES = 140  # the last step of tools/codegen/optimise.py
+RAW = os.path.join(OUT, 'raw')  # rexglue's code, which the passes start from
+MSYS = os.path.join(OUT, 'msys2')  # devkitPro's own folder when the PC has none
+DEVKITPRO_KEY = 'BC26F752D25B92CE272E0F44F7FD5492264BB9D0'  # from devkitpro.org/wiki/devkitPro_pacman
+HAND_TEXT = os.path.join(OUT, 'hand_text')  # and the plainer one the hand functions are made from
 
 
 class Problem(Exception):
@@ -77,12 +85,39 @@ def digest(*paths):
     return h.hexdigest()
 
 
+def remove_folder(path):
+    """Removes a folder of ours, also when it holds read-only files, as MSYS2's certificates are."""
+    def writable(remove, name, _):
+        os.chmod(name, 0o700)
+        remove(name)
+    if os.path.isdir(path):
+        shutil.rmtree(path, onerror=writable)
+
+
+def memory_gb():
+    """This PC's memory, or 0 if the system does not say."""
+    try:
+        if os.name != 'nt':
+            return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / (1 << 30)
+        import ctypes
+        kb = ctypes.c_ulonglong()
+        return kb.value / (1 << 20) if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) else 0
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def compile_jobs(jobs, memory):
+    """The biggest files need up to 4 GB each to compile, and Windows and the browser about 3 GB."""
+    return max(1, min(jobs, int((memory - 3) // 4))) if memory else jobs
+
+
 class Builder:
-    def __init__(self, source, output, jobs, lto, report):
+    def __init__(self, source, output, jobs, lto, report, update=False):
         self.source = os.path.abspath(source)
         self.output = os.path.abspath(output)
         self.jobs = jobs
         self.lto = lto
+        self.update = update  # the console has the game's data already: only what is built goes to the output
         self.report = report
         self.python = sys.executable
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(('JNX_', 'BANJO_', 'PYTHON'))}
@@ -141,7 +176,8 @@ class Builder:
             except xiso.NotAnXboxDisc:
                 raise Problem('This file is not an Xbox 360 disc image.')
         have = self.names()
-        absent = [n for n in GAME['disc'] if n not in have]
+        disc = {n: s for n, s in GAME['disc'].items() if n in NEEDED or not self.update}
+        absent = [n for n in disc if n not in have]
         if any(n in absent for n in GAME['sha256']):
             raise Problem('This is not 2010 FIFA World Cup South Africa: default.xex or fifadllzf.xex is missing.')
         os.makedirs(XEX, exist_ok=True)
@@ -153,7 +189,7 @@ class Builder:
             for_codegen = os.path.join(XEX, name)
             if not os.path.isfile(for_codegen) or open(for_codegen, 'rb').read() != data:
                 open(for_codegen, 'wb').write(data)
-        wrong = absent + [n for n, s in GAME['disc'].items() if n in have and have[n] != s]
+        wrong = absent + [n for n, s in disc.items() if n in have and have[n] != s]
         if wrong:
             raise Problem(f'This copy is incomplete or changed: {", ".join(wrong[:3])}'
                           + (f' and {len(wrong) - 3} more' if len(wrong) > 3 else '') + '.')
@@ -165,11 +201,6 @@ class Builder:
                 shutil.copyfile(os.path.join(self.source, name), dest)
         self.report.line('Your copy is the supported version.')
 
-        self.devkitpro = self.find_devkitpro()
-        gcc = os.path.join(self.devkitpro, 'devkitA64', 'bin', 'aarch64-none-elf-g++' + EXE)
-        version = subprocess.run([gcc, '-dumpversion'], capture_output=True, text=True).stdout.strip()
-        self.report.line(f'devkitA64 GCC {version}' + ('' if version.startswith(('15.', '16.')) else
-                         ' (GCC 16.1 and 15.2 build it; another version is not tested)'))
         free = shutil.disk_usage(ROOT).free
         if free < 15 << 30 and not os.path.isfile(os.path.join(SWITCH, 'jabulaninx.nro')):
             raise Problem(f'The build needs about 15 GB free and this drive has {free >> 30} GB.')
@@ -178,15 +209,63 @@ class Builder:
 
     @staticmethod
     def find_devkitpro():
-        places = [os.environ.get('DEVKITPRO', ''), 'C:/devkitPro', '/opt/devkitpro']
-        for p in places:
-            if p and os.path.isfile(os.path.join(p, 'devkitA64', 'bin', 'aarch64-none-elf-g++' + EXE)):
-                for need, package in (('libnx/include/switch.h', 'switch-dev'), ('libnx/include/deko3d.h', 'deko3d')):
-                    if not os.path.isfile(os.path.join(p, need)):
-                        raise Problem(f'devkitPro is installed without {package}. In its MSYS2 terminal run: '
-                                      f'pacman -S {package}')
+        """A devkitPro with what the port needs, or None. One that lacks a part is left alone, and ours is used."""
+        for p in (os.environ.get('DEVKITPRO', ''), 'C:/devkitPro', '/opt/devkitpro', os.path.join(MSYS, 'opt', 'devkitpro')):
+            if p and all(os.path.isfile(os.path.join(p, *n.split('/'))) for n in (
+                    'devkitA64/bin/aarch64-none-elf-g++' + EXE, 'libnx/include/switch.h', 'libnx/include/deko3d.h',
+                    'tools/bin/elf2nro' + EXE)):
                 return os.path.abspath(p).replace('\\', '/')
-        raise Problem('devkitPro is missing. Install it from devkitpro.org with its "Switch Development" option.')
+        return None
+
+    def kit(self):
+        """devkitPro, by its own instructions for an MSYS2 of ours: nothing is installed in Windows itself."""
+        self.devkitpro = self.find_devkitpro()
+        if not self.devkitpro:
+            if os.name != 'nt':
+                raise Problem('devkitPro is missing: install its switch-dev group (devkitpro.org/wiki/devkitPro_pacman).')
+            self.get_devkitpro()
+            self.devkitpro = self.find_devkitpro()
+            if not self.devkitpro:
+                raise Problem('The Switch compiler could not be installed. The details are in out/install.log.')
+        gcc = os.path.join(self.devkitpro, 'devkitA64', 'bin', 'aarch64-none-elf-g++' + EXE)
+        version = subprocess.run([gcc, '-dumpversion'], capture_output=True, text=True).stdout.strip()
+        self.report.line(f'devkitA64 GCC {version}' + ('' if version.startswith(('15.', '16.')) else
+                         ' (GCC 16.1 and 15.2 build it; another version is not tested)'))
+
+    def get_devkitpro(self):
+        pack = GAME['msys2']
+        archive = os.path.join(OUT, 'downloads', os.path.basename(pack['url']))
+        self.download(pack['url'], archive, pack['sha256'])
+        bash = os.path.join(MSYS, 'usr', 'bin', 'bash.exe')
+        env = {'MSYSTEM': 'MSYS', 'CHERE_INVOKING': '1', 'MSYS2_PATH_TYPE': 'strict', 'DEVKITPRO': '/opt/devkitpro',
+               'HOME': '/home/player',  # MSYS2 sets itself up only when its home folder is not there yet
+               'DEVKITA64': '/opt/devkitpro/devkitA64'}
+        if self.stamp('msys2') != pack['sha256']:
+            remove_folder(MSYS)
+            fresh = os.path.join(OUT, 'msys2_new')  # the archive holds one folder, msys64
+            remove_folder(fresh)
+            self.run([archive, '-y', '-o' + fresh])
+            os.replace(os.path.join(fresh, 'msys64'), MSYS)
+            os.rmdir(fresh)
+            self.run([bash, '-lc', 'true'], env=env)  # its first start makes its settings and keys
+            self.stamp('msys2', pack['sha256'])
+        script = f"""set -e
+trap 'gpgconf --homedir /etc/pacman.d/gnupg --kill all || true' EXIT
+if ! grep -q dkp-libs /etc/pacman.conf; then
+  for s in keyserver.ubuntu.com keys.openpgp.org pgp.mit.edu; do
+    pacman-key --recv {DEVKITPRO_KEY} --keyserver $s && break
+  done
+  pacman-key --lsign {DEVKITPRO_KEY}
+  pacman -U --noconfirm --disable-download-timeout https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.zst
+  pacman-key --populate devkitpro
+  printf '\\n[dkp-libs]\\nServer = https://pkg.devkitpro.org/packages\\n\\n[dkp-windows]\\nServer = https://pkg.devkitpro.org/packages/windows/$arch/\\n' >> /etc/pacman.conf
+fi
+for i in 1 2 3; do  # a server that stalls for a moment must not end it: what is there is not fetched again
+  pacman -Sy --noconfirm --disable-download-timeout && pacman -S --needed --noconfirm --disable-download-timeout switch-dev && exit 0
+  sleep 5
+done
+exit 1"""
+        self.run([bash, '-lc', script], env=env)
 
     def base(self):
         files = glob.glob(os.path.join(ROOT, 'patches', 'renut_base', '*.patch'))
@@ -289,15 +368,49 @@ class Builder:
 
     def codegen(self):
         config = os.path.join(ROOT, 'config', 'codegen')
-        want = digest(self.tool('rexglue'), os.path.join(config, 'jabulani_manifest.toml'),
+        want = digest(self.tool('rexglue'), *glob.glob(os.path.join(config, '*.toml')),
                       *glob.glob(os.path.join(config, 'overrides', '*.toml')), *(os.path.join(XEX, n) for n in GAME['sha256']))
-        if self.stamp('codegen') == want and os.path.isfile(os.path.join(GEN, 'fifadll', 'sources.cmake')):
+        if self.stamp('codegen') == want and os.path.isfile(os.path.join(RAW, 'fifadll', 'sources.cmake')):
             return
-        self.run([self.tool('rexglue'), 'codegen', '--ignore-stamp', 'jabulani_manifest.toml'], cwd=config)
+        os.makedirs(RAW, exist_ok=True)
+        for i, (manifest, env) in enumerate((('jabulani_manifest_optimised.toml',
+                                              {'REXGLUE_DUMP_IMAGE': os.path.join(RAW, 'image.bin')}),
+                                             ('jabulani_manifest.toml', {}))):
+            self.run([self.tool('rexglue'), 'codegen', '--ignore-stamp', manifest], cwd=config, env=env)
+            self.report.progress(i + 1, 3)
         # a first check that the generated code is the one the optimised functions were made for
         self.run([self.python, os.path.join(ROOT, 'tools', 'native', 'hand_sources.py'), '--gen',
-                  os.path.join(GEN, 'fifadll'), '--out', os.path.join(GEN, 'native', 'hand')])
+                  os.path.join(HAND_TEXT, 'fifadll'), '--out', os.path.join(OUT, 'hand')])
         self.stamp('codegen', want)
+
+    def optimise(self):
+        """The base's passes over the generated code: about 1 h 25 min on four 2.5 GHz cores, mostly on one of them."""
+        port = os.path.join(ROOT, 'tools', 'renut_port')
+        # Of the port's own sources the passes read which game functions they replace or call. A change in the others, or in
+        # the settings, does not repeat the step: that is what makes an update short.
+        names_game = re.compile(rb'sub_[0-9A-Fa-f]{8}|REX_[A-Z]|__imp__|CallGuest|0x8[0-9A-Fa-f]{7}')
+        code = [f for d in ('src', 'cmake', 'tools/codegen', 'tools/renut_port')
+                for f in glob.glob(os.path.join(ROOT, *d.split('/'), '**', '*'), recursive=True)
+                if os.path.isfile(f) and '__pycache__' not in f and os.path.basename(f) != 'jnx_default_toml.h'
+                and (d == 'tools/codegen' or names_game.search(open(f, 'rb').read()))]
+        want = self.stamp('codegen') + digest(os.path.join(BASE, '.jabulaninx_patches'),
+                                              os.path.join(ROOT, 'config', 'codegen', 'hot_functions.txt'), *code)
+        if self.stamp('optimise') == want and os.path.isfile(os.path.join(GEN, 'fifadll', 'sources.cmake')):
+            return
+        # the renderer as it is built (CMake keeps it up to date): the passes read which game functions it replaces
+        renderer = os.path.join(GEN, 'renut_app', 'src')
+        self.run([self.python, '-I', os.path.join(port, 'sync_renut_app.py'), BASE, renderer,
+                  os.path.join(port, 'd3d_state_map_fifawc2010.txt')])
+        step = re.compile(r'^post_codegen: step #(\d+) ')
+
+        def watch(line):
+            if m := step.match(line):
+                self.report.progress(min(int(m[1]), PASSES), PASSES)
+        self.run([self.python, os.path.join(ROOT, 'tools', 'codegen', 'optimise.py'), '--base', BASE, '--raw', RAW,
+                  '--app', renderer, '--hand', os.path.join(OUT, 'hand'), '--image',
+                  os.path.join(RAW, 'image.fifadllzf.bin'), '--xex', os.path.join(XEX, 'fifadllzf.xex'), '--work',
+                  os.path.join(OUT, 'post_codegen'), '--out', GEN, '--key', hashlib.sha256(want.encode()).hexdigest()], watch=watch)
+        self.stamp('optimise', want)
 
     def shaders(self):
         work = os.path.join(BASE, 'out', 'deko3d_shaders')
@@ -369,6 +482,8 @@ class Builder:
             self.run([cmake, '-S', ROOT, '-B', SWITCH, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
                       '-DCMAKE_TOOLCHAIN_FILE=' + os.path.join(BASE, 'tools', 'switch', 'cmake', 'switch-devkitA64.cmake'),
                       '-DDEVKITPRO=' + self.devkitpro, '-DJNX_USE_RENUT_BASE=ON', '-DJNX_RENUT_RENDERER=ON',
+                      '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG', '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG',
+                      '-DJNX_NO_FINITE_LOOPS=ON', '-DJNX_MACRO_PREFIX_MAP=ON', f'-DJNX_STORE_CARDS={GAME["store_cards"]}',
                       '-DREXGLUE_SWITCH_NVK=OFF', '-DREX_SWITCH_OPUS=OFF', '-DREXGLUE_SWITCH_LINK_MODULES=ON',
                       '-DJNX_RECOMP_DEBUG_INFO=none', f'-DJNX_SWITCH_LTO={"ON" if self.lto else "OFF"}',
                       f'-DJNX_SWITCH_LTO_JOBS={min(self.jobs, 4)}', '-DPython3_EXECUTABLE=' + self.python,
@@ -379,7 +494,8 @@ class Builder:
         def watch(line):
             if m := count.match(line):
                 self.report.progress(int(m[1]), int(m[2]))
-        self.run([cmake, '--build', SWITCH, '-j', self.jobs], env={'DEVKITPRO': self.devkitpro}, watch=watch)
+        jobs = compile_jobs(self.jobs, memory_gb())
+        self.run([cmake, '--build', SWITCH, '-j', jobs], env={'DEVKITPRO': self.devkitpro}, watch=watch)
         if not self.nro():
             raise Problem('The build ended without jabulaninx.nro. The details are in out/install.log.')
 
@@ -399,7 +515,7 @@ class Builder:
             with open(toml, 'w', encoding='utf-8', newline='\n') as f:  # the one the port writes itself
                 f.write(re.search(r'R"JNXTOML\((.*?)\)JNXTOML"', source, re.S)[1])
         # Only the disc's own files, by name: a folder someone played from can also hold saves, a profile or logs.
-        have = GAME['disc']
+        have = {} if self.update else GAME['disc']
         missing = [n for n, s in have.items() if not os.path.isfile(os.path.join(dest, 'game_root', n))
                    or os.path.getsize(os.path.join(dest, 'game_root', n)) != s]
         need = sum(have[n] for n in missing)
@@ -415,6 +531,7 @@ class Builder:
                 shutil.copyfile(os.path.join(self.source, *name.split('/')), target)
             done += have[name]
             self.report.progress(done, need)
+        self.stamp('version', GAME['version'])
         self.report.line(f'Ready: copy {os.path.join(self.output, "switch")} to the root of your microSD card. It holds '
                          'the game: do not share it.')
 
@@ -434,12 +551,13 @@ def main():
     ap.add_argument('--output', default=os.path.join(ROOT, 'output'))
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 4) - 1))
     ap.add_argument('--no-lto', action='store_true', help='a faster build that needs less memory and runs slower')
+    ap.add_argument('--update', action='store_true', help='your console has the game\'s data: leave it out of the output')
     ap.add_argument('--until', choices=[s[0] for s in STEPS], help='stop after this step')
     a = ap.parse_args()
     if sys.version_info < (3, 10):
         sys.exit('Python 3.10 or newer is needed.')
     try:
-        Builder(a.source, a.output, a.jobs, not a.no_lto, Report()).all(a.until)
+        Builder(a.source, a.output, a.jobs, not a.no_lto, Report(), a.update).all(a.until)
     except Problem as e:
         sys.exit(f'\n{e}')
 

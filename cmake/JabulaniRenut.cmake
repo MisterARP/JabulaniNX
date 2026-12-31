@@ -97,7 +97,9 @@ if(REXGLUE_PLATFORM_SWITCH)
             message(FATAL_ERROR "No ${BANJO_RENUT_SHADER_CACHE_CPP}: run installer/build.py")
         endif()
         target_sources(${TARGET} PRIVATE "${BANJO_RENUT_SHADER_CACHE_CPP}")
-        set_source_files_properties("${BANJO_RENUT_SHADER_CACHE_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        # The base's ports 981 and 989: its .incbin names the blob relative to app/; no LTO, whose assembler lacks the -I.
+        set_source_files_properties("${BANJO_RENUT_SHADER_CACHE_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+                                    COMPILE_OPTIONS "-Wa,-I${RENUT_APP_DIR};-fno-lto")
     endfunction()
 endif()
 
@@ -118,6 +120,7 @@ add_library(jnx_renut_gpu OBJECT
     # files not built here (katamari_keys.cpp is game-neutral despite its name), and this port's own glue.
     "${RENUT_APP_SRC_DIR}/profiler/profiler.cpp"
     "${RENUT_APP_SRC_DIR}/katamari_keys.cpp"
+    "${RENUT_APP_SRC_DIR}/cpu/cast_sites.cpp"  # renut::cast_sites::Apply, which the renderer's in-run A/B names
     "${CMAKE_SOURCE_DIR}/src/renut/jnx_renut_glue.cpp"
     "${CMAKE_SOURCE_DIR}/src/renut/jnx_renut_exports.cpp"
     "${CMAKE_SOURCE_DIR}/src/renut/jnx_overlay.cpp")
@@ -129,9 +132,29 @@ target_include_directories(jnx_renut_gpu PRIVATE
 target_link_libraries(jnx_renut_gpu PRIVATE rex::runtime)
 if(REXGLUE_PLATFORM_SWITCH)
     target_sources(jnx_renut_gpu PRIVATE "${RENUT_APP_SRC_DIR}/renut_engine/gpu/banjo_renut_deko3d.cpp")
+    # The base's in-game menu, and its fonts as byte arrays (as the base's app/CMakeLists.txt makes them).
+    target_sources(jnx_renut_gpu PRIVATE
+        "${RENUT_APP_SRC_DIR}/game_menu.cpp"
+        "${CMAKE_SOURCE_DIR}/src/renut/jnx_game_menu.cpp")
+    set(_jnx_fonts_dir "${JNX_REXSDK_DIR}/thirdparty/imgui/misc/fonts")
+    set(_jnx_fonts_h "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts/game_menu_fonts.h")
+    if(NOT EXISTS "${_jnx_fonts_h}")
+        set(_jnx_fonts "#pragma once\n")
+        foreach(_jnx_pair "ProggyTiny:ProggyTiny" "Roboto:Roboto-Medium" "Karla:Karla-Regular" "Cousine:Cousine-Regular")
+            string(REPLACE ":" ";" _jnx_parts "${_jnx_pair}")
+            list(GET _jnx_parts 0 _jnx_var)
+            list(GET _jnx_parts 1 _jnx_file)
+            file(READ "${_jnx_fonts_dir}/${_jnx_file}.ttf" _jnx_hex HEX)
+            string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _jnx_hex "${_jnx_hex}")
+            string(APPEND _jnx_fonts "alignas(4) static const unsigned char kMenuFont${_jnx_var}[] = {${_jnx_hex}};\n")
+        endforeach()
+        file(WRITE "${_jnx_fonts_h}" "${_jnx_fonts}")
+    endif()
+    target_include_directories(jnx_renut_gpu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts")
     if(EXISTS "${BANJO_DEKO3D_GLSL_CPP}")
         target_sources(jnx_renut_gpu PRIVATE "${BANJO_DEKO3D_GLSL_CPP}")
-        set_source_files_properties("${BANJO_DEKO3D_GLSL_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        set_source_files_properties("${BANJO_DEKO3D_GLSL_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+                                    COMPILE_OPTIONS "-Wa,-I${RENUT_APP_DIR};-fno-lto")
     else()
         message(FATAL_ERROR "No ${BANJO_DEKO3D_GLSL_CPP}: run installer/build.py")
     endif()

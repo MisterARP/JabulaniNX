@@ -13,8 +13,12 @@
 //    page (0xFFFFF000-0xFFFFFFFF; those always run the original).
 //
 // 1 call in jnx_glitch_watch_every (4) is checked, to keep it to a few tens of microseconds a frame.
-// The first 16 bad matrices of the run are logged at once (warning, with the time in the line), the rest counted, and
-// every 10 s one line of counts plus the watch's own cost (its summed time), so a sighting can be matched to a time.
+// The first bad matrix of each (where, model, bone) pair is logged at once (warning, with the time in the line; at most
+// 64 pairs a run), the rest counted, and every 10 s one line of counts plus the watch's own cost (its summed time), so a
+// sighting can be matched to a time. (2026-12-27: was the first 16 of any kind, all of them one pair.)
+// For a pack input the line also says whether sub_82A81E50 reads that bone at all: it walks the skeleton's entries
+// j = 0 .. count-1 (skeleton +0), reads matrix j when its flag byte (+16, byte j) is not 0, and the matrix of its parent
+// list[j] (+12, a u32 per entry; -1: none). A bone at or past count, flag 0 and nobody's parent is never packed.
 // What it does not do: say whether the original would have made the same value (that would run each call twice), or
 // see address translations into the wrapped page outside memcpy.
 #include "fifadll_pch.h"
@@ -22,6 +26,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <string>
+
+#include <fmt/format.h>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -50,6 +57,25 @@ bool Sampled(std::atomic<uint32_t>& tick) {
 std::atomic<uint64_t> g_pose_calls{0}, g_pose_bad{0}, g_pack_calls{0}, g_pack_bad{0}, g_copy_phys{0},
     g_copy_phys_bytes{0}, g_copy_wrap{0}, g_cost_ns{0};
 std::atomic<int> g_logged{0};
+// the (where, model, bone) pairs already logged (a small table under a spin lock; only bad matrices get here)
+struct Pair {
+  const char* where;
+  uint32_t model, bone;
+};
+Pair g_pairs[64];
+int g_npairs = 0;
+std::atomic_flag g_pairs_lock = ATOMIC_FLAG_INIT;
+// true the first time (where, model, bone) is seen, then it is remembered (always false once 64 pairs are)
+bool FirstOfPair(const char* where, uint32_t model, uint32_t bone) {
+  while (g_pairs_lock.test_and_set(std::memory_order_acquire)) {
+  }
+  bool first = g_npairs < 64;
+  for (int k = 0; k < g_npairs && first; ++k)
+    if (g_pairs[k].where == where && g_pairs[k].model == model && g_pairs[k].bone == bone) first = false;
+  if (first) g_pairs[g_npairs++] = {where, model, bone};
+  g_pairs_lock.clear(std::memory_order_release);
+  return first;
+}
 std::atomic<int64_t> g_report_s{0};
 
 int64_t NowNs() {
@@ -96,19 +122,43 @@ uint32_t Bones(const uint8_t* base, uint32_t object) {
   return m <= 256 ? m : 0;
 }
 
-void Check(const uint8_t* base, const char* where, uint32_t object, uint32_t matrices, std::atomic<uint64_t>& bad) {
+void Check(const uint8_t* base, const char* where, uint32_t object, uint32_t matrices, std::atomic<uint64_t>& bad,
+           bool pack) {
   const uint32_t m = Bones(base, object);
   if (!m || matrices < 0x10000u || uint64_t(matrices) + m * 64ull > 0x100000000ull) return;
   const char* kind = "";
   const int i = FirstBad(base, matrices, m, &kind);
   if (i < 0) return;
   bad.fetch_add(1, std::memory_order_relaxed);
-  if (g_logged.fetch_add(1, std::memory_order_relaxed) < 16) {
+  const uint32_t bone = uint32_t(i) / 16;
+  if (FirstOfPair(where, object, bone)) {
+    g_logged.fetch_add(1, std::memory_order_relaxed);
     const uint32_t bits = Be32(base, matrices + uint32_t(i) * 4);
     float f;
     std::memcpy(&f, &bits, 4);
-    REXLOG_WARN("[glitch] {}: model {:08X}, {} bones at {:08X}: bone {} element {} = {} ({:08X}, {})", where, object,
-                m, matrices, i / 16, i % 16, f, bits, kind);
+    // does the pack read this bone? (sub_82A81E50's walk, above; only for the pack input)
+    std::string used;
+    if (pack) {
+      const uint32_t skeleton = Be32(base, object + 32);
+      const uint32_t count = Be32(base, skeleton + 0), list = Be32(base, skeleton + 12), flags = Be32(base, skeleton + 16);
+      if (count > 256 || list < 0x10000u || list >= 0xFFFF0000u || flags < 0x10000u || flags >= 0xFFFF0000u) {
+        used = fmt::format(" | pack walk: count {} list {:08X} flags {:08X} (not readable)", count, list, flags);
+      } else {
+        const int flag = bone < count ? int(base[flags + bone]) : -1;
+        uint32_t parent_of = 0, first_child = 0;
+        for (uint32_t j = 0; j < count; ++j)
+          if (Be32(base, list + 4 * j) == bone && base[flags + j] != 0) {
+            if (!parent_of) first_child = j;
+            ++parent_of;
+          }
+        used = fmt::format(" | pack walk: {} entries; this bone {} (flag {:02X}), parent of {} flagged entries{}; "
+                           "packed: {}", count, bone < count ? "an entry" : "past the entries", flag < 0 ? 0 : flag,
+                           parent_of, parent_of ? fmt::format(" (first {})", first_child) : std::string(),
+                           (flag > 0 || parent_of) ? "YES" : "no");
+      }
+    }
+    REXLOG_WARN("[glitch] {}: model {:08X}, {} bones at {:08X}: bone {} element {} = {} ({:08X}, {}){}", where, object,
+                m, matrices, bone, i % 16, f, bits, kind, used);
   }
 }
 
@@ -139,7 +189,7 @@ bool On() {
 void AfterPose(uint8_t* base, uint32_t anim, uint32_t out) {
   const int64_t t0 = NowNs();
   g_pose_calls.fetch_add(1, std::memory_order_relaxed);
-  if (Sampled(g_pose_tick)) Check(base, "pose (sub_82A82ED0 out)", anim, out, g_pose_bad);
+  if (Sampled(g_pose_tick)) Check(base, "pose (sub_82A82ED0 out)", anim, out, g_pose_bad, false);
   g_cost_ns.fetch_add(uint64_t(NowNs() - t0), std::memory_order_relaxed);
   Report();
 }
@@ -147,7 +197,7 @@ void AfterPose(uint8_t* base, uint32_t anim, uint32_t out) {
 void BeforePack(uint8_t* base, uint32_t model, uint32_t matrices) {
   const int64_t t0 = NowNs();
   g_pack_calls.fetch_add(1, std::memory_order_relaxed);
-  if (Sampled(g_pack_tick)) Check(base, "pack input (sub_82A81E50 r5)", model, matrices, g_pack_bad);
+  if (Sampled(g_pack_tick)) Check(base, "pack input (sub_82A81E50 r5)", model, matrices, g_pack_bad, true);
   g_cost_ns.fetch_add(uint64_t(NowNs() - t0), std::memory_order_relaxed);
 }
 

@@ -21,6 +21,8 @@
 
 #include <cstring>
 
+#include "jnx_store_cards.h"
+
 REXCVAR_DEFINE_BOOL(jnx_native_memcpy, true, "JabulaniNX",
                     "The game's two memcpy functions (sub_82827178, sub_82833540) as the host's memcpy; false: the "
                     "recompiled originals")
@@ -83,6 +85,7 @@ extern "C" REX_FUNC(sub_82827178) {
     if (jnx::glitch::On()) jnx::glitch::NoteCopy(dst, src, n, host);
     if (host) {
       std::memcpy(base + dst, base + src, n);
+      jnx::MarkCards(dst, n);
       return;  // r3 = dst, unchanged
     }
   }
@@ -98,6 +101,7 @@ extern "C" REX_FUNC(sub_82833540) {
     if (jnx::glitch::On()) jnx::glitch::NoteCopy(dst, src, n, host);
     if (host) {
       std::memcpy(base + dst, base + src, n);
+      jnx::MarkCards(dst, n);
       return;
     }
   }
