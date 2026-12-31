@@ -42,7 +42,7 @@ How to read it:
 
 - **Game speed** is how fast the match itself advances: at 100 % a second of the match clock lasts what it lasts on the
   Xbox 360. Below that the picture stays smooth but play is a little slow. It was the main fault of beta 1.
-- The first row was measured on the developer's build without the profile, made from the same source. A `.nro` made by
+- The second row was measured on the developer's build without the profile, made from the same source. A `.nro` made by
   the installer itself has not been measured.
 - **Version 0.9.9 sets its own clocks:** CPU 1224 MHz, a 20 % overclock over the 1020 MHz of any game, in handheld and in
   the dock; GPU 460.8 MHz, one of its official handheld clocks, in handheld. The memory stays at stock. The rows above
