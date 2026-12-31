@@ -317,6 +317,8 @@ exit 1"""
                     done += len(block)
                     self.report.progress(done, total)
         except OSError as e:
+            if getattr(e, 'code', 0) == 404 and '/host-tools-' in url:
+                raise Problem('The build tools of this version are not published yet. Try again later: what is done so far is kept.')
             raise Problem(f'A download failed ({e}). Check your connection and try again.')
         if expected and sha256([open(dest + '.part', 'rb').read()]) != expected:
             raise Problem(f'The download of {os.path.basename(dest)} is damaged. Try again.')

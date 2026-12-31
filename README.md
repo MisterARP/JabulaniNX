@@ -17,6 +17,33 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
+## What's new in 0.9.9
+
+| | Beta 1 | 0.9.9 |
+|---|---|---|
+| Game speed at the stock CPU clock | about 50 %: felt like slow motion | **97 %** |
+| Match, average FPS | 54.3 | **57.9** |
+| Walk-out, average FPS | 24.4 | **37** |
+| Audio cuts | 0.1–0.2 per second | **none** in the measured session |
+| Clocks | you raise them with sys-clk | set by the port: CPU 1224 MHz, GPU 460.8 MHz in handheld |
+| Downloadable content and EA's squads | no | **yes**, from your own files ([list](#downloadable-content-and-squads)) |
+| Final as match type, Classic XI, adidas U11 | locked | **open from the start** |
+| Picture | 960×540 | **1280×720** by default, handheld and dock; can be changed in the settings menu |
+| Buttons on screen | Xbox 360 | **Switch**, with **A** to accept and **B** to go back |
+| In-game settings menu | no | **yes** |
+
+*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The speed, FPS and audio
+figures are from the developer's builds on a Switch OLED in handheld mode, 960×540, CPU against CPU. For 0.9.9: one session of
+two minutes on the build it is based on, at 1020 / 307.2 / 1331 MHz (CPU / GPU / memory, all stock). For beta 1: two sessions with
+the GPU at 460.8 MHz.
+
+**Clocks.** The CPU goes to 1224 MHz in handheld and in the dock, a 20 % overclock over the usual 1020; the GPU to 460.8 MHz in
+handheld only; the memory stays at stock. A sys-clk profile for the game wins over them. The FPS at these clocks
+and at the new 1280×720 default has not been measured yet: the figures above are at 960×540.
+
+**Installer.** You put in your ISO, plus the DLC and squads if you have them, and the rest is automatic. It is in Spanish,
+English and French, and has an **Update** mode for those who already have the game on their card.
+
 ## Supported edition
 
 | Title ID | Version | File | Size | SHA-256 |
@@ -57,19 +84,11 @@ How to read it:
 
 This is version 0.9.9, as of December 31, 2026.
 
-**New since beta 1**
-
-- Game speed, at the stock CPU clock, from about half to 85–97 % of real time, and a walk-out about 14 FPS faster.
-- Round of 16, quarter-final, semi-final and final can be chosen in Kick-Off from the start, and the Classic XI and
-  adidas U11 teams are available.
-- Your own downloadable content and squads file (see [below](#downloadable-content-and-squads)).
-- The Switch's buttons on screen; in the menus **A** accepts and **B** goes back.
-- An in-game settings menu: **L + R + −**.
-- The picture is 1280×720 by default (960×540 in beta 1).
-
 **Not verified yet**
 
-- A `.nro` made by the installer, on a console.
+- A full build with this installer: none has finished yet, and no `.nro` made by it has run on a console.
+- The port setting its clocks by itself, and the FPS at them and at 1280×720.
+- Round of 16, quarter-final and semi-final as match types: they open the same way as the final, which works.
 - A full match from start to finish with this version.
 - Saving a tournament in progress.
 - A match with two controllers.
