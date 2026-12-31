@@ -11,10 +11,10 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > you build from it is for your console only: do not share it.
 
 > [!NOTE]
-> **Beta 1 is out.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
-> image and explains how to build the port on your PC. The game runs its menus, walk-outs and matches on a real Switch
-> at stock clocks. Not verified yet: a `.nro` made by the installer has not been run on a console, so its FPS may
-> differ from the table below, and no full match has been tested. See [the current status](#current-status).
+> **Version 0.9.9 is running on a real Switch and is in its final tests** (December 31, 2026): see
+> [what changes](#version-099-in-final-tests). It is not out yet. The
+> **[installer page](https://misterarp.github.io/JabulaniNX/)** and the source on this branch are still **beta 1**. Not
+> verified yet: a `.nro` made by the installer, on a console, and a full match with 0.9.9.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -27,6 +27,37 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 
 Other editions have different code addresses and do not work. `python -I tools/xex_check.py game` checks an extracted
 copy.
+
+## Version 0.9.9, in final tests
+
+The developer's build on a Switch OLED in handheld mode, 960×540, CPU against CPU, one session of two minutes per row:
+
+| Build | Clocks (CPU / GPU / memory) | Match, average FPS | Game speed | Walk-out, average FPS | Audio cuts |
+|---|---|---|---|---|---|
+| **0.9.9's base** | 1020 / 307.2 / 1331 MHz (stock) | **57.9** | **97 %** | 37 | none |
+| Beta 1 | 1020 / 460.8 / 1331 MHz | 54.3 | about 50 % | 24.4 | 0.1–0.2 per second |
+
+*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. Beta 1 felt like slow
+motion because of it.
+
+**Clocks of 0.9.9.** The port will set them itself: CPU 1224 MHz (a 20 % overclock over the usual 1020) in handheld and in
+the dock, GPU 460.8 MHz in handheld, memory at stock. The FPS at those clocks has not been measured yet.
+
+**Works on the console**
+
+- Your own downloadable content and squads file, from the `dlc` folder: Official Kits Update, Flag Themed Ball Updates,
+  the Adboards update and EA's squads of June 12, 2010. Your saved squads are not touched.
+- Final can be chosen as the match type from the start; round of 16, quarter-final and semi-final open the same way and are
+  still to be tried.
+- The Classic XI and adidas U11 teams are available.
+- The Switch's buttons on screen, with **A** to accept and **B** to go back, and an in-game settings menu.
+
+**Before it comes out**
+
+- A full match, and saving and loading, with this version.
+- The FPS at 1224 MHz, and the port setting its clocks by itself.
+- A full build with the new installer on Windows. It will ask only for your ISO, plus the DLC and squads if you have them,
+  and will have an update mode for those who already have the game on their card. In Spanish, English and French.
 
 ## Tested clocks and average FPS
 
@@ -79,7 +110,7 @@ This is beta 1, as of December 25, 2026.
 - Hitches on scene changes, and long loading times.
 - A controller counted as player 2 gets the game's gamer profile notice and cannot save.
 
-**Next:** beta 2, planned and not started, focused on FPS at stock clocks. See [docs/roadmap.md](docs/roadmap.md).
+**Next:** [version 0.9.9](#version-099-in-final-tests). See [docs/roadmap.md](docs/roadmap.md).
 
 ## Installation
 

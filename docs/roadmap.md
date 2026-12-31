@@ -19,7 +19,14 @@
 - A build made with the installer, tried on the console. (It already gives a complete `.nro` on Windows,
   with LTO, and on Linux without it.)
 
-## After it (beta 2, planned and not started)
+## Version 0.9.9 (in final tests, December 31, 2026)
+
+- On a newer base with all its post-codegen passes: a match advances at 97 % of real time at stock clocks (beta 1: about
+  half), at 57.9 FPS.
+- The player's own DLC and squads, match types and extra teams open from the start, Switch buttons, a settings menu.
+- An installer that needs only the disc image, with an update mode. Still to do: a full build with it on Windows.
+
+## After it
 
 1. FPS, in blocks measured on the console one by one; only what really helps stays. The goal is 60 FPS at stock clocks.
 2. Rare visual glitches (stretched triangle, cyan dots).
