@@ -195,6 +195,10 @@ def fill(root):
             dst.flush()
             os.fsync(dst.fileno())
         os.replace(dest + '.part', dest)
+    # an older version's shaders would be used instead of this one's, and its index is of the replaced cache
+    for name in ('deko3d_glsl.bin', 'deko3d_shaders.bin.idx'):
+        if os.path.isfile(os.path.join(target, name)):
+            os.remove(os.path.join(target, name))
     merge(target)
 
 
