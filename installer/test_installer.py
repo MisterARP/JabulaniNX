@@ -129,6 +129,15 @@ class Installer(unittest.TestCase):
         old = 'jnx_gpu_boost = false\nframe_cap = "Game"  # mine\ngone = 3\n'  # the first is beta 1's own value
         self.assertEqual(install.settings(old, new), 'jnx_gpu_boost = true   # handheld\nframe_cap = "Game"\njnx_new = 1\n')
 
+    def test_an_update_from_0_9_9_gets_the_new_defaults(self):
+        text = open(os.path.join(build.ROOT, 'src', 'app', 'jnx_default_toml.h'), encoding='utf-8').read()
+        new = text.split('JNXTOML(', 1)[1].split(')JNXTOML', 1)[0]
+        old = open(os.path.join(build.HERE, 'v0.9.9.toml'), encoding='utf-8').read()
+        self.assertEqual(install.settings(old, new), new)
+        fixed = install.settings(old.replace('height_handheld = 720', 'height_handheld = 540'), new)
+        self.assertIn('\nbanjo_renut_render_height_handheld = 540', fixed)
+        self.assertIn('\nbanjo_renut_dynamic_resolution_handheld = false', fixed)
+
     def test_compile_jobs_fit_the_memory(self):
         self.assertEqual([build.compile_jobs(11, gb) for gb in (0, 4, 8, 16, 24, 64)], [11, 1, 1, 2, 4, 11])
 
