@@ -114,6 +114,7 @@ input:focus-visible + label { outline: 3px solid var(--blue); outline-offset: 3p
 @keyframes pulse { 50% { opacity: .5; } }
 .figures { display: flex; justify-content: space-between; align-items: baseline; } .figures b { font: 900 2.6rem/1 Londrina, Impact, sans-serif; }
 .wip { margin-top: 1.6rem; padding: .3rem 1.4rem; background: var(--ivory); border-radius: 4px 20px 4px 20px; }
+.stop { margin-top: 0; margin-bottom: 1.6rem; border: 3px solid #b3261e; }
 
 .band { position: relative; padding: 4rem 0 5.5rem; }
 .band h2 { font-size: clamp(2.2rem, 5vw, 3.4rem); }

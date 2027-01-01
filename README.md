@@ -10,6 +10,10 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > or audio, and no ready-made `.nro` (it would carry the recompiled game). You need your own copy of the disc, and what
 > you build from it is for your console only: do not share it.
 
+> [!WARNING]
+> **Please wait before you build.** The 0.9.9 installer has a known fault (found on December 31, 2026): the `.nro` it makes today
+> may not work well. The fix is being tested, and this notice goes away with it.
+
 > [!NOTE]
 > **Version 0.9.9.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
 > image and explains how to build the port on your PC. Matches run at about 58 FPS on a real Switch at 960×540 with the CPU
