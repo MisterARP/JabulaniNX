@@ -192,11 +192,23 @@ class JabulaniApp : public rex::ReXApp {
 #if defined(__SWITCH__)
         // The first console run (handheld): ~40-45 ms of GPU a gameplay frame at a fixed 720 lines. Dynamic
         // resolution in handheld too (540-720 lines, lower while the GPU is above banjo_renut_dynamic_gpu_ms), aiming at
-        // 30 fps.
-        "banjo_renut_dynamic_gpu_ms = 31.0\n"
+        // 30 fps then, at 60 since 0.9.99 (15.5 ms). 0.9.99: docked 720-1080; three heights a range at most, each with its
+        // own render targets, so a change finds them made.
+        "banjo_renut_dynamic_gpu_ms = 15.5\n"
+        "banjo_renut_dynamic_docked_low = 720\n"
+        // The console session of 2026-12-31: in the walk-out the height went 540, 648, 720 and back every few seconds.
+        // Up only after 8 s in a row with 2 ms of room (1 s and 1 ms before); down 2 s after a change (5 before).
+        "banjo_renut_dynamic_up_s = 8.0\n"
+        "sasrt_dynamic_up_room_ms = 2.0\n"
+        "banjo_renut_dynamic_down_s = 2.0\n"
+        "msaa_level_handheld = 1\n"  // 0.9.99: a row a mode in the menu; off
+        "msaa_level_docked = 1\n"
+        "renut_dynamic_code_per_step = true\n"
         // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
-        // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720.
-        "banjo_renut_dynamic_resolution_handheld = false\n"
+        // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720. Dynamic resolution,
+        // anti-aliasing (renut_aa_*) and the upscalers (jnx_upscaler) are in the in-game menu since 0.9.99, off by default;
+        // dynamic resolution is on in handheld (the owner, 2026-12-31: the option with the most FPS; walk-out 39.6 against 32.7).
+        "banjo_renut_dynamic_resolution_handheld = true\n"
         "banjo_renut_dynamic_resolution_docked = false\n"
         "banjo_renut_render_height_handheld = 720\n"
         "banjo_renut_render_height_docked = 720\n"
