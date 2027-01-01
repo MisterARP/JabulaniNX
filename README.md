@@ -14,6 +14,9 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > **Version 0.9.99.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
 > image and builds the port with a program on your PC. A `.nro` made by it ran matches at about 57 FPS and 98 to 99 % of real
 > speed on a real Switch. Some things are not verified yet: see [the current status](#current-status).
+>
+> **Version 1.0 is finished and already runs on the developer's Switch at 60 FPS, but it is not released yet**: see [Coming in 1.0](#coming-in-10).
+> The installer makes 0.9.99 until then.
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -52,6 +55,28 @@ handheld only; the memory stays at stock. A sys-clk profile for the game wins ov
 
 **Installer.** You put in your ISO, plus the DLC and squads if you have them, and the rest is automatic. It is in Spanish,
 English and French, and has an **Update** mode for those who already have the game on their card.
+
+## Coming in 1.0
+
+**Not released yet**: the source and the installer here are still 0.9.99. Version 1.0 passed its check on the developer's console:
+
+| | 0.9.99, made by the installer | 1.0, the developer's build |
+|---|---|---|
+| Match, average FPS | 56.5 to 56.8 | **60** |
+| Game speed in a match | 98 to 99 % | **100 %** on average, 98 % in the slowest stretch |
+| Repeated pictures in a match | – | **none** of 6,607 |
+| Walk-out, average FPS | 36.5 to 38.5 | **42** |
+
+Measured on a Switch OLED in handheld mode at 1224 / 460.8 MHz (CPU / GPU, set by the port), in live play of a day match, one session
+with the default settings. Replays and close-ups run lower. The developer's build uses a profile recorded on the console, which the
+installer's 0.9.99 does not.
+
+- **Steadier matches**: each frame follows the screen's refresh, and a late one is made up by the next ones.
+- **A lighter audio mixer** with the same sound, which leaves more of the CPU free.
+- **The clocks come back** after the charger is plugged in or out.
+
+Not tested in 1.0: a full match, the dock and a second controller. At the stock 1020 MHz of the CPU some stretches are still slower
+than real time; that is the goal of 1.1.
 
 ## Supported edition
 
@@ -92,7 +117,7 @@ How to read it:
 
 ## Current status
 
-This is version 0.9.99, as of January 1, 2027.
+This is version 0.9.99, the one the installer makes, as of January 1, 2027. [Version 1.0](#coming-in-10) is finished and not released yet.
 
 **Not verified yet**
 

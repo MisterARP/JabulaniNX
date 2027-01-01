@@ -23,17 +23,25 @@
 | Content | Kick-Off's knock-out match types, Classic XI and adidas U11 from the start; the player's own DLC and squads. |
 | Controls | The Switch's buttons on screen, A to accept, and a settings menu in the game. |
 
+## Done, not released yet (1.0)
+
+| Milestone | Result |
+| --- | --- |
+| 60 FPS | 60 FPS and full speed on average in live play at CPU 1224 MHz, with no repeated pictures. |
+| Walk-out | About 42 FPS. |
+
 ## Still to verify
 
-- A build made with the installer, tried on the console.
+- Version 1.0 in the dock.
 - A full match, a saved tournament and a match with two controllers.
 
 ## Next
 
-1. The last 3 to 15 % of game speed at stock clocks.
-2. Rare visual glitches (stretched triangle, cyan dots).
-3. Hitches on camera changes, and loading times.
-4. The profile notice of a second controller.
+1. Release 1.0, with the installer.
+2. Version 1.1: full speed at the stock 1020 MHz of the CPU.
+3. Rare visual glitches (stretched triangle, cyan dots).
+4. Hitches on camera changes, and loading times.
+5. The profile notice of a second controller.
 
 ## Rules
 
