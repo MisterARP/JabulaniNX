@@ -49,8 +49,8 @@ constexpr Texts kEnglish = {
     "Off", "Nearest", "Bilinear",
     "How much MAKO sharpens the picture. Only acts with MAKO chosen above.",
     "In handheld mode, draws between 960x540 and 1280x720: fewer pixels when the graphics chip falls behind, more when it "
-    "has room. It replaces the handheld resolution above. A change of size can be felt as a short hitch. Off is the "
-    "default value.",
+    "has room. It replaces the handheld resolution above. A change of size can be felt as a short hitch. On is the "
+    "default value: it gives the most frames a second.",
     "On the TV, draws between 1280x720 and 1920x1080: fewer pixels when the graphics chip falls behind, more when it has "
     "room. It replaces the TV resolution above. A change of size can be felt as a short hitch. Off is the default value.",
     "Smooths the edges of the 3D objects the game itself marks, not its texts. 4x is smoother than 2x and weighs more on the "
@@ -72,8 +72,8 @@ constexpr Texts kSpanish = {
     "No", "Vecino más cercano", "Bilineal",
     "Cuánto realza MAKO la nitidez. Solo actúa con MAKO elegido arriba.",
     "En modo portátil, dibuja entre 960x540 y 1280x720: menos píxeles cuando el chip gráfico no llega, más cuando le "
-    "sobra. Sustituye a la resolución portátil de arriba. Un cambio de tamaño puede notarse como un tirón breve. No es "
-    "el valor por defecto.",
+    "sobra. Sustituye a la resolución portátil de arriba. Un cambio de tamaño puede notarse como un tirón breve. Sí es "
+    "el valor por defecto: es lo que da más fotogramas por segundo.",
     "En la TV, dibuja entre 1280x720 y 1920x1080: menos píxeles cuando el chip gráfico no llega, más cuando le sobra. "
     "Sustituye a la resolución de TV de arriba. Un cambio de tamaño puede notarse como un tirón breve. No es el valor "
     "por defecto.",
@@ -96,8 +96,8 @@ constexpr Texts kFrench = {
     "Non", "Plus proche voisin", "Bilinéaire",
     "La netteté ajoutée par MAKO. N'agit que si MAKO est choisi ci-dessus.",
     "En mode portable, dessine entre 960x540 et 1280x720 : moins de pixels quand la puce graphique ne suit pas, plus quand "
-    "elle a de la marge. Remplace la résolution portable ci-dessus. Un changement de taille peut causer un bref à-coup. Non "
-    "est la valeur par défaut.",
+    "elle a de la marge. Remplace la résolution portable ci-dessus. Un changement de taille peut causer un bref à-coup. Oui "
+    "est la valeur par défaut : c'est ce qui donne le plus d'images par seconde.",
     "Sur la TV, dessine entre 1280x720 et 1920x1080 : moins de pixels quand la puce graphique ne suit pas, plus quand elle "
     "a de la marge. Remplace la résolution TV ci-dessus. Un changement de taille peut causer un bref à-coup. Non est la "
     "valeur par défaut.",
@@ -184,7 +184,8 @@ void Rows(std::vector<Setting>& rows, int language_row, const std::string&) {
         Keep(s, {"1", "2", "4"});
         s.help = t.msaa;
       } else if (s.key == "banjo_renut_dynamic_resolution_handheld" || s.key == "banjo_renut_dynamic_resolution_docked") {
-        Keep(s, {"false", "true"});
+        // Handheld on by default (the owner, 2026-12-31: the option with the most FPS); docked off: not measured.
+        Keep(s, {"false", "true"}, s.key == "banjo_renut_dynamic_resolution_handheld" ? 1 : 0);
         s.help = s.key == "banjo_renut_dynamic_resolution_docked" ? t.dyn_docked : t.dyn_handheld;
       } else if (s.key == "four_core_mode") {
         // On by default (the owner, 2026-12-27: the option stays). The SDK writes or removes the NPDM of this game's own

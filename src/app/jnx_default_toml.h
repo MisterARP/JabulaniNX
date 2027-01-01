@@ -8,11 +8,11 @@ inline constexpr char kJnxDefaultToml[] = R"JNXTOML(# JabulaniNX 0.9.99 (2027-01
 # (jnx_analisis = true turns them all on; an empty logs/rex/perfil_pilas.flag turns on the stack sampler).
 switch_thread_cores = ""
 vd_swap_min_interval_us = 0
-banjo_renut_dynamic_resolution_handheld = false
+banjo_renut_dynamic_resolution_handheld = true   # 0.9.99: 960x540 to 1280x720 by the GPU's load
 banjo_renut_dynamic_resolution_docked = false
 banjo_renut_render_height_handheld = 720
 banjo_renut_render_height_docked = 720
-# 0.9.99, also in the in-game menu (L + R + -): all off = as 0.9.9
+# 0.9.99, also in the in-game menu (L + R + -): these are off
 renut_aa_handheld = "Off"       # anti-aliasing of the whole picture: "Off", "FXAA" or "SMAA"
 renut_aa_docked = "Off"
 msaa_level_handheld = 1         # MSAA of the 3D targets the game marks: 1 off, 2 or 4

@@ -206,8 +206,9 @@ class JabulaniApp : public rex::ReXApp {
         "renut_dynamic_code_per_step = true\n"
         // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
         // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720. Dynamic resolution,
-        // anti-aliasing (renut_aa_*) and the upscalers (jnx_upscaler) are in the in-game menu since 0.9.99, off by default.
-        "banjo_renut_dynamic_resolution_handheld = false\n"
+        // anti-aliasing (renut_aa_*) and the upscalers (jnx_upscaler) are in the in-game menu since 0.9.99, off by default;
+        // dynamic resolution is on in handheld (the owner, 2026-12-31: the option with the most FPS; walk-out 39.6 against 32.7).
+        "banjo_renut_dynamic_resolution_handheld = true\n"
         "banjo_renut_dynamic_resolution_docked = false\n"
         "banjo_renut_render_height_handheld = 720\n"
         "banjo_renut_render_height_docked = 720\n"
