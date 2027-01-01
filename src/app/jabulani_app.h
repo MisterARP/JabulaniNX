@@ -196,6 +196,11 @@ class JabulaniApp : public rex::ReXApp {
         // own render targets, so a change finds them made.
         "banjo_renut_dynamic_gpu_ms = 15.5\n"
         "banjo_renut_dynamic_docked_low = 720\n"
+        // The console session of 2026-12-31: in the walk-out the height went 540, 648, 720 and back every few seconds.
+        // Up only after 8 s in a row with 2 ms of room (1 s and 1 ms before); down 2 s after a change (5 before).
+        "banjo_renut_dynamic_up_s = 8.0\n"
+        "sasrt_dynamic_up_room_ms = 2.0\n"
+        "banjo_renut_dynamic_down_s = 2.0\n"
         "msaa_level_handheld = 1\n"  // 0.9.99: a row a mode in the menu; off
         "msaa_level_docked = 1\n"
         "renut_dynamic_code_per_step = true\n"
