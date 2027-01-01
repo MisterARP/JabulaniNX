@@ -209,7 +209,15 @@ async function send() {
   for (const [name, blob] of list) {
     for (let at = 0; at < blob.size; at += PIECE) {
       const part = blob.slice(at, at + PIECE);
-      await ask(`/put?name=${encodeURIComponent(name)}&at=${at}&size=${blob.size}`, { method: 'POST', body: part, headers: { 'Content-Type': 'application/octet-stream' } });
+      for (let tries = 1; ; tries++) {
+        try {
+          await ask(`/put?name=${encodeURIComponent(name)}&at=${at}&size=${blob.size}`, { method: 'POST', body: part, headers: { 'Content-Type': 'application/octet-stream' } });
+          break;
+        } catch (e) {  // the connection dropped: the program takes the same piece again
+          if (e.answered || tries === 5) throw e;
+          await new Promise((r) => setTimeout(r, 1000 * tries));
+        }
+      }
       state.done += part.size;
       draw();
     }
