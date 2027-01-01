@@ -12,13 +12,14 @@
 | Videos | The VP6 movies decoded with FFmpeg. |
 | Performance | 54.3 FPS on average in a match at stock clocks (table in the [README](../README.md#tested-clocks-and-average-fps)). |
 
-## Done (0.9.9)
+## Done (0.9.99)
 
 | Milestone | Result |
 | --- | --- |
 | Base | Synced with a newer reNut base, with its passes over the generated code. |
-| Game speed | About half of real time in beta 1, 85 % without and 97 % with a console profile, at stock clocks. |
-| Walk-out | From 24 to about 38 FPS. |
+| Game speed | About half of real time in beta 1, 99 % in 0.9.99 at its clocks (with a console profile). |
+| Walk-out | From 24 to about 37 FPS. |
+| Picture | Dynamic resolution in handheld; anti-aliasing and scalers in the settings menu. |
 | Content | Kick-Off's knock-out match types, Classic XI and adidas U11 from the start; the player's own DLC and squads. |
 | Controls | The Switch's buttons on screen, A to accept, and a settings menu in the game. |
 
