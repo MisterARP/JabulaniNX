@@ -1,10 +1,10 @@
 @echo off
-rem JabulaniNX 0.9.9: gets the installer's program from github.com/MisterARP/JabulaniNX and starts it.
+rem JabulaniNX 0.9.99: gets the installer's program from github.com/MisterARP/JabulaniNX and starts it.
 rem It uses the folder JabulaniNX of the drive with the most free space, needs no administrator rights and installs nothing in
 rem Windows. Python and the Switch compiler go in that folder too: delete it and nothing is left.
 chcp 65001 >nul
 title JabulaniNX
-set "VERSION=0.9.9"
+set "VERSION=0.9.99"
 set "D="
 for /f "delims=" %%d in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "$r = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'; $o = $r | Where-Object { Test-Path ($_.DeviceID + '\JabulaniNX\installer\install.py') } | Select-Object -First 1; if (-not $o) { $o = $r | Sort-Object FreeSpace -Descending | Select-Object -First 1 }; $o.DeviceID"') do set "D=%%d"
 if not defined D set "D=%SystemDrive%"

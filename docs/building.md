@@ -24,7 +24,7 @@ Each step is skipped when its result is up to date. The output of every command 
 ## Requirements
 
 - `Install JabulaniNX.bat` brings its own Python (`out/py`) and devkitPro. To run `build.py` yourself: Python 3.10+, and
-  outside Windows [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. 0.9.9 was
+  outside Windows [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev` and `deko3d`. 0.9.99 was
   built with devkitA64's GCC 15.2.0, and beta 1 with 16.1.0.
 - `-mearly-ra=none` (set by the build) is needed: GCC's early register allocation miscompiles one of the game's memory
   copies, which shows as green bands in the videos.

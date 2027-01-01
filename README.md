@@ -11,39 +11,47 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > you build from it is for your console only: do not share it.
 
 > [!WARNING]
-> **Please wait before you build.** The 0.9.9 installer has a known fault (found on December 31, 2026): the `.nro` it makes today
-> may not work well. The fix is being tested, and this notice goes away with it.
+> **Please wait before you build.** The installer had a fault, found on December 31, 2026. It is corrected, but a `.nro` made by
+> the corrected installer has not run on a console yet. This notice goes away when it has.
 
 > [!NOTE]
-> **Version 0.9.9.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
-> image and explains how to build the port on your PC. Matches run at about 58 FPS on a real Switch at 960×540 with the CPU
-> at its stock clock, with the game's own clock at 85 to 97 % of real time. Not verified yet: see [the current status](#current-status).
+> **Version 0.9.99.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
+> image and builds the port with a program on your PC. The developer's build runs matches at about 58 FPS and 99 % of real speed
+> on a real Switch. Not verified yet: see [the current status](#current-status).
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
-## What's new in 0.9.9
+## What's new in 0.9.99
 
-| | Beta 1 | 0.9.9 |
+| | Beta 1 | 0.9.99 |
 |---|---|---|
-| Game speed at the stock CPU clock | about 50 %: felt like slow motion | **97 %** |
-| Match, average FPS | 54.3 | **57.9** |
-| Walk-out, average FPS | 24.4 | **37** |
-| Audio cuts | 0.1–0.2 per second | **none** in the measured session |
+| Game speed in a match | about 50 %: felt like slow motion | **99 %** |
+| Match, average FPS | 54.3 | **58.5** |
+| Walk-out, average FPS | 24.4 | **36.6** |
+| Picture in handheld | 960×540 | **960×540 to 1280×720**, by the GPU's load (81 % of the match at 1280×720) |
+| Anti-aliasing | no | **FXAA, SMAA or MSAA**, in the settings menu |
+| Scaling to the screen | the console's | also **nearest, bilinear, FSR 1 or MAKO**, in the settings menu |
 | Clocks | you raise them with sys-clk | set by the port: CPU 1224 MHz, GPU 460.8 MHz in handheld |
 | Downloadable content and EA's squads | no | **yes**, from your own files ([list](#downloadable-content-and-squads)) |
 | Final as match type, Classic XI, adidas U11 | locked | **open from the start** |
-| Picture | 960×540 | **1280×720** by default, handheld and dock; can be changed in the settings menu |
 | Buttons on screen | Xbox 360 | **Switch**, with **A** to accept and **B** to go back |
-| In-game settings menu | no | **yes** |
+| In-game settings menu | no | **yes**: **L + R + −** |
 
-*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The speed, FPS and audio
-figures are from the developer's builds on a Switch OLED in handheld mode, 960×540, CPU against CPU. For 0.9.9: one session of
-two minutes on the build it is based on, at 1020 / 307.2 / 1331 MHz (CPU / GPU / memory, all stock). For beta 1: two sessions with
-the GPU at 460.8 MHz.
+*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The figures are from the
+developer's builds on a Switch OLED in handheld mode, CPU against CPU. 0.9.99: one session of two and a half minutes with its default
+settings, at 1224 / 460.8 / 1331 MHz (CPU / GPU / memory). Beta 1: two sessions at 1020 / 460.8 / 1331 MHz.
+
+**Picture.** Dynamic resolution is on in handheld and off in the dock, where the picture is 1280×720. Anti-aliasing and the
+other scalers are off until you choose them. What each one adds to the GPU's work, at 1280×720:
+
+| FXAA | SMAA | MSAA 2× | MSAA 4× |
+|---|---|---|---|
+| 1.2 ms | 2.6 ms | 0.4 ms | 1.0 ms |
+
+And the scalers, from 960×540: nearest and bilinear 0.7 ms, MAKO 3.0 ms, FSR 1 3.9 ms. A picture at 60 FPS has 16.7 ms for everything.
 
 **Clocks.** The CPU goes to 1224 MHz in handheld and in the dock, a 20 % overclock over the usual 1020; the GPU to 460.8 MHz in
-handheld only; the memory stays at stock. A sys-clk profile for the game wins over them. The FPS at these clocks
-and at the new 1280×720 default has not been measured yet: the figures above are at 960×540.
+handheld only; the memory stays at stock. A sys-clk profile for the game wins over them.
 
 **Installer.** You put in your ISO, plus the DLC and squads if you have them, and the rest is automatic. It is in Spanish,
 English and French, and has an **Update** mode for those who already have the game on their card.
@@ -60,38 +68,37 @@ copy.
 
 ## Tested clocks and average FPS
 
-Version 0.9.9 on a Switch OLED in handheld mode, 960×540, CPU at 1020 MHz and memory at 1331 MHz (both stock). CPU against CPU, one session of two minutes per row:
+Switch OLED in handheld mode, memory at 1331 MHz (stock), CPU against CPU, one session of about two minutes per row. Game speed is
+for the match:
 
-| Build | GPU clock | Match, average FPS | Frames over 33 ms | Game speed | Walk-out, average FPS | Audio cuts |
+| Build | CPU / GPU | Picture | Match, average FPS | Frames over 33 ms | Game speed | Walk-out, average FPS |
 |---|---|---|---|---|---|---|
-| The developer's build (with a console profile) | 307.2 MHz | **57.9** | 0.1 % | 97 % | 37 | none |
-| **What the installer makes** (no console profile, an earlier build) | 460.8 MHz | **58.6** | 0.6 % | 85 % | 37.7 | none in the match |
-| The developer's earlier build (with a console profile) | 460.8 MHz | **58.5** | 0.16 % | 93 % | 39.0 | none |
-| Beta 1, for comparison (with a console profile) | 460.8 MHz | 54.3 | 2.7 % | about 50 % | 24.4 | 0.1–0.2 per second |
+| **0.9.99, the developer's build** | 1224 / 460.8 MHz | 540 to 720 lines | **58.5** | 0.06 % | 99 % | 36.6 |
+| The build before it | 1224 / 460.8 MHz | 1280×720 | 56.2 | – | – | 32.7 |
+| The build before it | 1224 / 460.8 MHz | 960×540 | 59.1 | – | – | 39.6 |
+| The build before it | 1020 / 307.2 MHz | 960×540 | 57.9 | 0.1 % | 97 % | 37 |
+| An earlier build **without the console profile, as the installer makes it** | 1020 / 460.8 MHz | 960×540 | 58.6 | 0.6 % | 85 % | 37.7 |
+| Beta 1 | 1020 / 460.8 MHz | 960×540 | 54.3 | 2.7 % | about 50 % | 24.4 |
 
 How to read it:
 
 - **Game speed** is how fast the match itself advances: at 100 % a second of the match clock lasts what it lasts on the
   Xbox 360. Below that the picture stays smooth but play is a little slow. It was the main fault of beta 1.
-- The second row was measured on the developer's build without the profile, made from the same source. A `.nro` made by
-  the installer itself has not been measured.
-- **Version 0.9.9 sets its own clocks:** CPU 1224 MHz, a 20 % overclock over the 1020 MHz of any game, in handheld and in
-  the dock; GPU 460.8 MHz, one of its official handheld clocks, in handheld. The memory stays at stock. The rows above
-  were measured at 1020 MHz; 1224 MHz has not been measured yet.
+- The developer's builds use a profile (PGO) recorded on the console. The installer's do not: expect them to be slower. A `.nro`
+  made by the installer has not been measured.
 - You do not need [sys-clk](https://github.com/retronx-team/sys-clk). If yours has a profile for the game, that profile wins
   and the port sets nothing. To keep the CPU at stock, set `jnx_cpu_mhz = 0`.
-- **The default picture is 1280×720**, in handheld and in the dock. Every row above was measured at 960×540; the FPS at
-  1280×720 has not been measured yet. The settings menu changes it.
+- For moments the match can fall to 93 % of its speed, when the CPU is at its limit.
 - No FPS has been measured in the dock.
 
 ## Current status
 
-This is version 0.9.9, as of December 31, 2026.
+This is version 0.9.99, as of December 31, 2026.
 
 **Not verified yet**
 
-- A `.nro` made by this installer, on a console. A full build finished on the test PC in 2 h 31 min.
-- The port setting its clocks by itself, and the FPS at them and at 1280×720.
+- A `.nro` made by this installer, on a console. A full build of the version before finished on the test PC in 2 h 31 min.
+- This version in the dock.
 - Round of 16, quarter-final and semi-final as match types: they open the same way as the final, which works.
 - A full match from start to finish with this version.
 - Saving a tournament in progress.
@@ -99,8 +106,8 @@ This is version 0.9.9, as of December 31, 2026.
 
 **Known issues**
 
-- Play is still a little slower than real time at the stock CPU clock (at 1224 MHz, not measured yet).
-- The walk-out runs at about 38 FPS.
+- Play can be a little slower than real time for moments.
+- The walk-out runs at about 37 FPS.
 - For an instant, a stretched triangle or cyan dots can appear.
 - Hitches on scene changes, and long loading times.
 - A controller counted as player 2 gets the game's gamer profile notice and cannot save.
@@ -169,7 +176,11 @@ recognises. No package is included here.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `720` | rendered lines: 720 = 1280×720; 540 = 960×540, less sharp and lighter for the GPU |
+| `banjo_renut_dynamic_resolution_handheld`, `banjo_renut_dynamic_resolution_docked` | `true`, `false` | the picture's size follows the GPU's load: 540 to 720 lines in handheld |
+| `banjo_renut_render_height_handheld`, `banjo_renut_render_height_docked` | `720` | rendered lines with that off: 720 = 1280×720; 540 = 960×540, less sharp and lighter for the GPU |
+| `renut_aa_handheld`, `renut_aa_docked` | `"Off"` | anti-aliasing of the whole picture: `"FXAA"` or `"SMAA"` |
+| `msaa_level_handheld`, `msaa_level_docked` | `1` | MSAA: 1 (off), 2 or 4 |
+| `jnx_upscaler` | `-1` | scaling to the screen: -1 the console's, 3 nearest, 0 bilinear, 2 FSR 1, 6 MAKO |
 | `frame_cap` | `"Off"` | `"Game"` brings back the game's own frame limiter |
 | `jnx_cpu_mhz` | `1224` | CPU clock, unless sys-clk has a profile for the game: 0 (stock), 1020, 1122, 1224, 1428, 1581 or 1785 |
 | `jnx_gpu_boost` | `true` | sets the GPU to 460.8 MHz in handheld, unless sys-clk has a profile for the game |

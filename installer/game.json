@@ -65,7 +65,7 @@
     "sha256": "a05733f07e50a41649316ed7d850f50ecaf1750b2a1bfba3fd31f9d9dfe41024"
   },
   "store_cards": "ON",
-  "version": "0.9.9",
+  "version": "0.9.99",
   "packs": {
     "dlc": [
       {

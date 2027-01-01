@@ -148,10 +148,14 @@ KEY = re.compile(r'(\w+)[ \t]*=[ \t]*("[^"\n]*"|[^#\s]+)')
 
 
 def settings(old, new):
-    """The new settings with what the player changed in the old ones: beta 1 wrote all its defaults in the file, and those
-    would keep this version slower."""
-    was = dict(KEY.findall(open(os.path.join(HERE, 'beta1.toml'), encoding='utf-8').read()))
+    """The new settings with what the player changed in the old ones: each version wrote all its defaults in the file, and
+    those would keep this one from running with its own."""
+    base = 'v0.9.9.toml' if 'jnx_unlock_match_types' in old else 'beta1.toml'
+    was = dict(KEY.findall(open(os.path.join(HERE, base), encoding='utf-8').read()))
     mine = {k: v for k, v in (m.groups() for m in map(KEY.match, old.splitlines()) if m) if was.get(k) != v}
+    for place in ('handheld', 'docked'):  # a picture size the player fixed stays fixed
+        if f'banjo_renut_render_height_{place}' in mine:
+            mine.setdefault(f'banjo_renut_dynamic_resolution_{place}', 'false')
     return '\n'.join(KEY.sub(lambda m: f'{m[1]} = {mine[m[1]]}' if m[1] in mine else m[0], line, count=1)
                      if KEY.match(line) else line for line in new.split('\n'))
 
@@ -162,7 +166,7 @@ def merge(card):
     if not os.path.isfile(path) or not os.path.isfile(fresh):
         return
     old, new = (open(p, encoding='utf-8', errors='replace').read() for p in (path, fresh))
-    if 'jnx_unlock_match_types' in old:  # 0.9.9's or later
+    if 'jnx_upscaler' in old:  # 0.9.99's or later
         return
     with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
         f.write(settings(old, new))
