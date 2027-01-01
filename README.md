@@ -10,14 +10,10 @@ cores as a `.nro`, on top of the ReXGlue runtime and a native deko3d renderer.
 > or audio, and no ready-made `.nro` (it would carry the recompiled game). You need your own copy of the disc, and what
 > you build from it is for your console only: do not share it.
 
-> [!WARNING]
-> **Please wait before you build.** The installer had a fault, found on December 31, 2026. It is corrected, but a `.nro` made by
-> the corrected installer has not run on a console yet. This notice goes away when it has.
-
 > [!NOTE]
 > **Version 0.9.99.** Start at the **[installer page](https://misterarp.github.io/JabulaniNX/)**: it checks your disc
-> image and builds the port with a program on your PC. The developer's build runs matches at about 58 FPS and 99 % of real speed
-> on a real Switch. Not verified yet: see [the current status](#current-status).
+> image and builds the port with a program on your PC. A `.nro` made by it ran matches at about 57 FPS and 98 to 99 % of real
+> speed on a real Switch. Some things are not verified yet: see [the current status](#current-status).
 
 This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts, FIFA, Microsoft or Nintendo.
 
@@ -25,10 +21,10 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 
 | | Beta 1 | 0.9.99 |
 |---|---|---|
-| Game speed in a match | about 50 %: felt like slow motion | **99 %** |
-| Match, average FPS | 54.3 | **58.5** |
-| Walk-out, average FPS | 24.4 | **36.6** |
-| Picture in handheld | 960×540 | **960×540 to 1280×720**, by the GPU's load (81 % of the match at 1280×720) |
+| Game speed in a match | about 50 %: felt like slow motion | **98 to 99 %** |
+| Match, average FPS | 54.3 | **56.5 to 56.8** |
+| Walk-out, average FPS | 24.4 | **36.5 to 38.5** |
+| Picture in handheld | 960×540 | **960×540 to 1280×720**, by the GPU's load |
 | Anti-aliasing | no | **FXAA, SMAA or MSAA**, in the settings menu |
 | Scaling to the screen | the console's | also **nearest, bilinear, FSR 1 or MAKO**, in the settings menu |
 | Clocks | you raise them with sys-clk | set by the port: CPU 1224 MHz, GPU 460.8 MHz in handheld |
@@ -37,9 +33,10 @@ This is an unofficial fan project, not affiliated with or endorsed by Electronic
 | Buttons on screen | Xbox 360 | **Switch**, with **A** to accept and **B** to go back |
 | In-game settings menu | no | **yes**: **L + R + −** |
 
-*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The figures are from the
-developer's builds on a Switch OLED in handheld mode, CPU against CPU. 0.9.99: one session of two and a half minutes with its default
-settings, at 1224 / 460.8 / 1331 MHz (CPU / GPU / memory). Beta 1: two sessions at 1020 / 460.8 / 1331 MHz.
+*Game speed* is how fast the match itself advances: at 100 % its clock runs as on the Xbox 360. The figures are from
+a Switch OLED in handheld mode. 0.9.99: a `.nro` **made by the installer**, two minutes of a day match (CPU against CPU) and of a
+night match (played by a person) in one session, with the frame limit at 60 and the other settings at their defaults, at
+1224 / 460.8 / 1331 MHz (CPU / GPU / memory). Beta 1: the developer's build, two sessions at 1020 / 460.8 / 1331 MHz.
 
 **Picture.** Dynamic resolution is on in handheld and off in the dock, where the picture is 1280×720. Anti-aliasing and the
 other scalers are off until you choose them. What each one adds to the GPU's work, at 1280×720:
@@ -68,15 +65,16 @@ copy.
 
 ## Tested clocks and average FPS
 
-Switch OLED in handheld mode, memory at 1331 MHz (stock), CPU against CPU, one session of about two minutes per row. Game speed is
+Switch OLED in handheld mode, memory at 1331 MHz (stock), about two minutes per row. Game speed is
 for the match:
 
 | Build | CPU / GPU | Picture | Match, average FPS | Frames over 33 ms | Game speed | Walk-out, average FPS |
 |---|---|---|---|---|---|---|
-| **0.9.99, the developer's build** | 1224 / 460.8 MHz | 540 to 720 lines | **58.5** | 0.06 % | 99 % | 36.6 |
-| The build before it | 1224 / 460.8 MHz | 1280×720 | 56.2 | – | – | 32.7 |
-| The build before it | 1224 / 460.8 MHz | 960×540 | 59.1 | – | – | 39.6 |
-| The build before it | 1020 / 307.2 MHz | 960×540 | 57.9 | 0.1 % | 97 % | 37 |
+| **0.9.99, made by the installer**, day match | 1224 / 460.8 MHz | 540 to 720 lines | **56.8** | 0.35 % | 98 % | 36.5 |
+| **0.9.99, made by the installer**, night match | 1224 / 460.8 MHz | 540 to 720 lines | **56.5** | 0.34 % | 99 % | 38.5 |
+| The developer's 0.9.9 | 1224 / 460.8 MHz | 1280×720 | 56.2 | – | – | 32.7 |
+| The developer's 0.9.9 | 1224 / 460.8 MHz | 960×540 | 59.1 | – | – | 39.6 |
+| The developer's 0.9.9 | 1020 / 307.2 MHz | 960×540 | 57.9 | 0.1 % | 97 % | 37 |
 | An earlier build **without the console profile, as the installer makes it** | 1020 / 460.8 MHz | 960×540 | 58.6 | 0.6 % | 85 % | 37.7 |
 | Beta 1 | 1020 / 460.8 MHz | 960×540 | 54.3 | 2.7 % | about 50 % | 24.4 |
 
@@ -84,20 +82,21 @@ How to read it:
 
 - **Game speed** is how fast the match itself advances: at 100 % a second of the match clock lasts what it lasts on the
   Xbox 360. Below that the picture stays smooth but play is a little slow. It was the main fault of beta 1.
-- The developer's builds use a profile (PGO) recorded on the console. The installer's do not: expect them to be slower. A `.nro`
-  made by the installer has not been measured.
+- The developer's builds use a profile (PGO) recorded on the console. The installer's do not.
+- The first session compiles some shaders while you play, which can cause hitches, above all in the walk-out. The port keeps them
+  on the card for the next times.
 - You do not need [sys-clk](https://github.com/retronx-team/sys-clk). If yours has a profile for the game, that profile wins
   and the port sets nothing. To keep the CPU at stock, set `jnx_cpu_mhz = 0`.
-- For moments the match can fall to 93 % of its speed, when the CPU is at its limit.
+- For moments the match can fall to 91 % of its speed, when the CPU is at its limit.
 - No FPS has been measured in the dock.
 
 ## Current status
 
-This is version 0.9.99, as of December 31, 2026.
+This is version 0.9.99, as of January 1, 2027.
 
 **Not verified yet**
 
-- A `.nro` made by this installer, on a console. A full build of the version before finished on the test PC in 2 h 31 min.
+- The installer on a PC with less than 24 GB of memory, or on a PC other than the test one.
 - This version in the dock.
 - Round of 16, quarter-final and semi-final as match types: they open the same way as the final, which works.
 - A full match from start to finish with this version.
@@ -107,7 +106,7 @@ This is version 0.9.99, as of December 31, 2026.
 **Known issues**
 
 - Play can be a little slower than real time for moments.
-- The walk-out runs at about 37 FPS.
+- The walk-out runs at about 37 FPS, with more hitches the first time.
 - For an instant, a stretched triangle or cyan dots can appear.
 - Hitches on scene changes, and long loading times.
 - A controller counted as player 2 gets the game's gamer profile notice and cannot save.
