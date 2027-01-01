@@ -64,7 +64,7 @@ constexpr Texts kSpanish = {
     "Déjalo activado: el juego usa los cuatro núcleos del procesador. Desactivado, el juego va mucho más lento. Para "
     "que el cambio tenga efecto, cierra el juego y vuelve a abrirlo desde su icono del menú HOME.",
     "Suaviza los bordes dentados de toda la imagen, textos incluidos. FXAA es el más ligero y ablanda un poco la imagen; "
-    "SMAA la deja más nítida y cuesta más. No es el valor por defecto.",
+    "SMAA la deja más nítida y cuesta más. Viene desactivado.",
     "Escalado",
     "Cómo se agranda a 1280x720 (portátil) o 1920x1080 (TV) una imagen menor que la pantalla. No, el valor por defecto: "
     "lo hace la consola, sin coste. Vecino más cercano: píxeles duros. Bilineal: suave. FSR 1 y MAKO: más nítidos y más "
@@ -72,13 +72,12 @@ constexpr Texts kSpanish = {
     "No", "Vecino más cercano", "Bilineal",
     "Cuánto realza MAKO la nitidez. Solo actúa con MAKO elegido arriba.",
     "En modo portátil, dibuja entre 960x540 y 1280x720: menos píxeles cuando el chip gráfico no llega, más cuando le "
-    "sobra. Sustituye a la resolución portátil de arriba. Un cambio de tamaño puede notarse como un tirón breve. Sí es "
-    "el valor por defecto: es lo que da más fotogramas por segundo.",
+    "sobra. Sustituye a la resolución portátil de arriba. Un cambio de tamaño puede notarse como un tirón breve. Viene "
+    "activado: es lo que da más fotogramas por segundo.",
     "En la TV, dibuja entre 1280x720 y 1920x1080: menos píxeles cuando el chip gráfico no llega, más cuando le sobra. "
-    "Sustituye a la resolución de TV de arriba. Un cambio de tamaño puede notarse como un tirón breve. No es el valor "
-    "por defecto.",
+    "Sustituye a la resolución de TV de arriba. Un cambio de tamaño puede notarse como un tirón breve. Viene desactivado.",
     "Suaviza los bordes de los objetos 3D que marca el propio juego, sin tocar los textos. 4x suaviza más que 2x y carga más "
-    "el chip gráfico, sobre todo en la salida de los equipos. No es el valor por defecto."};
+    "el chip gráfico, sobre todo en la salida de los equipos. Viene desactivado."};
 constexpr Texts kFrench = {
     "Le maximum d'images par seconde. Non, la valeur conseillée : sans limite.",
     "La taille de toute l'image en mode portable. 1280x720 est la valeur par défaut : plus petite, comme "
