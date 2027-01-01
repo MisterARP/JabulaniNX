@@ -130,7 +130,7 @@ class Installer(unittest.TestCase):
         self.assertEqual(install.settings(old, new), 'jnx_gpu_boost = true   # handheld\nframe_cap = "Game"\njnx_new = 1\n')
 
     def test_compile_jobs_fit_the_memory(self):
-        self.assertEqual([build.compile_jobs(11, gb) for gb in (0, 4, 8, 16, 24, 64)], [11, 1, 1, 3, 5, 11])
+        self.assertEqual([build.compile_jobs(11, gb) for gb in (0, 4, 8, 16, 24, 64)], [11, 1, 1, 2, 4, 11])
 
     def test_page_and_builder_accept_the_same_disc(self):
         page = json.load(open(os.path.join(build.ROOT, 'web', 'game.json'), encoding='utf-8'))

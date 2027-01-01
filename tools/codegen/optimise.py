@@ -74,6 +74,16 @@ def lay_out(a):
         shutil.copytree(os.path.join(a.app, d), os.path.join(app, 'src', d))
     for p in glob.glob(os.path.join(glob.escape(a.app), 'game_menu*.*')) + [os.path.join(a.app, 'katamari_keys.cpp')]:
         shutil.copy(p, os.path.join(app, 'src'))
+    # the hot code's own headers and its shards: batch 9 (ideas 4101 and 842) reads them, the count of hooked functions
+    # too, and without them it leaves those ideas out with no error
+    for r, _, names in os.walk(os.path.join(a.app, 'cpu')):
+        out = os.path.join(app, 'src', 'cpu', os.path.relpath(r, os.path.join(a.app, 'cpu')))
+        os.makedirs(out, exist_ok=True)
+        for n in names:
+            if n.endswith('.h') or n == 'banjo_hot_guest.cpp' or re.fullmatch(r'banjo_hot_shard_\d+\.cpp', n):
+                if n not in ('banjo_enhancements.h', 'movie_black_rule.h'):
+                    shutil.copy(os.path.join(r, n), out)
+    shutil.copy(os.path.join(a.base, 'app', 'CMakeLists.txt'), app)
     shutil.copytree(os.path.join(ROOT, 'src'), os.path.join(app, 'src', 'jnx'))
     for p in glob.glob(os.path.join(glob.escape(a.hand), 'jnx_hand_*.cpp')):
         shutil.copy(p, os.path.join(app, 'src', 'jnx', 'native'))
@@ -101,7 +111,7 @@ def passes(a, first, last):
     p = subprocess.Popen([sys.executable, '-u', os.path.join(a.work, 'tools', 'post_codegen.py')], cwd=a.work, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
                          errors='replace')
-    done = False
+    done = missing = False
     with open(os.path.join(a.work, 'post_codegen.log'), 'a' if first else 'w', encoding='utf-8') as log:
         for line in p.stdout:
             if first and 'left out (RENUT_POST_FROM' in line:
@@ -109,10 +119,13 @@ def passes(a, first, last):
             log.write(line)
             log.flush()
             done |= line.startswith(LAST_STEP)
+            missing |= 'FileNotFoundError' in line
             if line.startswith('post_codegen:'):
                 print(line.rstrip(), flush=True)
     if p.wait() != 0 or not (done or last):
         raise SystemExit(f'optimise: post_codegen.py failed ({p.returncode}): see {a.work}/post_codegen.log')
+    if missing:
+        raise SystemExit(f'optimise: a pass did not find one of its files: see FileNotFoundError in {a.work}/post_codegen.log')
 
 
 def kept(a):
