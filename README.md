@@ -86,7 +86,7 @@ This is version 0.9.9, as of December 31, 2026.
 
 **Not verified yet**
 
-- A full build with this installer: none has finished yet, and no `.nro` made by it has run on a console.
+- A `.nro` made by this installer, on a console. A full build finished on the test PC in 2 h 31 min.
 - The port setting its clocks by itself, and the FPS at them and at 1280×720.
 - Round of 16, quarter-final and semi-final as match types: they open the same way as the final, which works.
 - A full match from start to finish with this version.
@@ -105,7 +105,8 @@ See [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
 ## Installation
 
-You need a PC with Windows 10 or 11, about 35 GB free, about 16 GB of memory, internet and your ISO. Python,
+You need a PC with Windows 10 or 11, about 35 GB free, 24 GB of memory, internet and your ISO (with
+16 GB it has not been tried: it may be very slow or fail). Python,
 devkitPro and the rest are fetched by themselves into the installer's own folder; nothing is installed in Windows.
 
 1. Open the **[installer page](https://misterarp.github.io/JabulaniNX/)** (Spanish, English or French) on that PC and put
@@ -113,7 +114,7 @@ devkitPro and the rest are fetched by themselves into the installer's own folder
 2. Click **Build my port** and open the `JabulaniNX.bat` it downloads. A browser cannot compile a game, so this small
    program does the work on your PC, in the folder `JabulaniNX` of the drive with the most free space. If the browser asks
    whether the page may connect to apps on your device, allow it.
-3. Wait: several hours the first time. The page shows each step. You can stop it and go on later by opening `JabulaniNX.bat` again.
+3. Wait: two and a half hours on the test PC (12 threads, 24 GB of memory), longer on a slower one. The page shows each step. You can stop it and go on later by opening `JabulaniNX.bat` again.
 4. Put in your microSD card and click it on the page.
 
 Your files never go to the internet: the page hands them to the program on your own PC (`127.0.0.1`), which only answers
