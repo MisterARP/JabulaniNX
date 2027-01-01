@@ -185,11 +185,19 @@ def check_picks(hot):
     """No load of a "picked arm" may go through a register that the pick itself has just set."""
     total = 0
     for path in sorted(glob.glob(os.path.join(glob.escape(hot), 'n_*.h'))):
-        for i, line in enumerate(open(path, encoding='utf-8')):
+        lines = open(path, encoding='utf-8').read().split('\n')
+        for i, line in enumerate(lines):
             if 'const uint64_t pk' not in line and 'const uint32_t pk' not in line:
                 continue
             total += 1
             made = set(re.findall(r'; ((?:l+_)?r\d+)\.u64 = pk', line))
+            # the arm's original lines stand behind the pick as comments: a register set there and dead after it is not
+            # set by the pick, and a load through it is as wrong (sub_82A8C330)
+            for arm in lines[i + 1:]:
+                if not arm.startswith('//'):
+                    break
+                if m := re.match(r'//\s*((?:l+_)?r\d+)\.[su]\d+ =', arm):
+                    made.add(m[1])
             for m in re.finditer(r'const uint(?:64|32)_t (pk\w+) = \(uint64_t\)\(REX_LOAD_(?:D_)?\w+\('
                                  r'(?:REX_RQZ?\()?((?:l+_)?r\d+)[^;]*;', line):
                 if m[2] in made:
