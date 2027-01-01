@@ -1,8 +1,8 @@
 #pragma once
-// JabulaniNX 0.9.9 (2026-12-31): the settings written as jabulaninx.toml next to the .nro on a first run without one
+// JabulaniNX 0.9.99 (2027-01-01): the settings written as jabulaninx.toml next to the .nro on a first run without one
 // (ReXApp::DefaultConfigFile), so a start without a toml runs exactly these settings. A copy of
 // out/toml_big/big_default.toml: keep the two the same.
-inline constexpr char kJnxDefaultToml[] = R"JNXTOML(# JabulaniNX 0.9.9 (2026-12-31).
+inline constexpr char kJnxDefaultToml[] = R"JNXTOML(# JabulaniNX 0.9.99 (2027-01-01).
 # Clocks: CPU 1224 MHz (jnx_cpu_mhz; the system runs 1020), memory untouched (jnx_ram_mhz = 0); GPU 460.8 MHz in handheld, Nintendo's own profile (jnx_gpu_boost).
 # JabulaniNX (NRO big6 final, PGO jnx_pgo_3 + LTO; based on big5): no frame cap, free cores, a fixed 1280x720 image. Play settings: the measurements are off
 # (jnx_analisis = true turns them all on; an empty logs/rex/perfil_pilas.flag turns on the stack sampler).
@@ -12,6 +12,10 @@ banjo_renut_dynamic_resolution_handheld = false
 banjo_renut_dynamic_resolution_docked = false
 banjo_renut_render_height_handheld = 720
 banjo_renut_render_height_docked = 720
+# 0.9.99, also in the in-game menu (L + R + -): all off = as 0.9.9
+renut_aa_handheld = "Off"       # anti-aliasing of the whole picture: "Off", "FXAA" or "SMAA"
+renut_aa_docked = "Off"
+jnx_upscaler = -1               # a smaller picture to the screen's size: -1 the console's scaler, 3 nearest, 0 bilinear, 2 FSR 1, 6 MAKO
 
 jnx_display_at_render_height = true
 jnx_native_batch = true

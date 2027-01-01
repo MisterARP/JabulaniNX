@@ -448,7 +448,7 @@ if(REXGLUE_PLATFORM_SWITCH AND COMMAND rexglue_switch_add_nro)
     # never committed (assets/ is git-ignored).
     set(JNX_SWITCH_ICON "${CMAKE_SOURCE_DIR}/assets/switch/icon.jpg" CACHE FILEPATH "The NRO's icon (a 256x256 JPEG)")
     set(JNX_SWITCH_AUTHOR "JabulaniNX" CACHE STRING "The NRO's author field")
-    set(JNX_SWITCH_VERSION "0.9.9" CACHE STRING "The NRO's version field (hbmenu shows it)")
+    set(JNX_SWITCH_VERSION "0.9.99" CACHE STRING "The NRO's version field (hbmenu shows it)")
     set(_jnx_icon_arg)
     if(EXISTS "${JNX_SWITCH_ICON}")
         set(_jnx_icon_arg ICON "${JNX_SWITCH_ICON}")

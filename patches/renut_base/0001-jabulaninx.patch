@@ -270,9 +270,22 @@ index f446852e..e87967f2 100644
 +}
 +}  // namespace renut::gpu::kick_timing
 diff --git a/app/src/renut_engine/gpu/banjo_renut_tuning.cpp b/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
-index 5b392692..bbdc4f0e 100644
+index 5b392692..0a4c56b5 100644
 --- a/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
 +++ b/app/src/renut_engine/gpu/banjo_renut_tuning.cpp
+@@ -635,10 +635,10 @@ REXCVAR_DEFINE_BOOL(renut_fxaa_fused, false, "Renut",
+ REXCVAR_DEFINE_BOOL(renut_smaa_fused, false, "Renut",
+                     "SMAA with the bilinear upscale after it: its blend in the upscale's pass (no blend pass, no colour "
+                     "copy; slower on the console: 2.91 ms against 2.57). false: separate passes");
+-REXCVAR_DEFINE_STRING(renut_aa_handheld, "", "Renut",
++REXCVAR_DEFINE_STRING(renut_aa_handheld, "Off", "Renut",
+                       "Handheld mode's anti-aliasing of the game's 3D image: Off, SMAA, FXAA (cheaper than SMAA), CMAA2 (port 2060) or TAA (port 1866). "
+                       "Unset: SMAA as banjo_renut_smaa_handheld (or banjo_renut_smaa) says. Applied at once");
+-REXCVAR_DEFINE_STRING(renut_aa_docked, "", "Renut",
++REXCVAR_DEFINE_STRING(renut_aa_docked, "Off", "Renut",
+                       "TV mode's (docked) anti-aliasing of the game's 3D image: Off, SMAA, FXAA (cheaper than SMAA), CMAA2 (port 2060) or TAA (port 1866). "
+                       "Unset: SMAA as banjo_renut_smaa_docked (or banjo_renut_smaa) says. Applied at once");
+ REXCVAR_DEFINE_INT32(banjo_renut_diag_smaa_compare_s, 0, "Banjo/Diagnostics",
 @@ -2817,7 +2817,7 @@ void StatsGameFrame(std::chrono::steady_clock::time_point now) {
      REXLOG_INFO("[renut] {}", deko3d::Report());
  #endif
@@ -282,6 +295,15 @@ index 5b392692..bbdc4f0e 100644
    {  // blur-nx (2026-11-13, #47's census; banjo_renut_lean_diagnostics' draws)
      const uint64_t draws = g_const_draws.exchange(0, std::memory_order_relaxed);
      const uint64_t regs = g_const_registers.exchange(0, std::memory_order_relaxed);
+@@ -3856,7 +3856,7 @@ bool PictureShrinksPlain() {
+ int UpscaleFilter() {
+   if (const int32_t b = g_bench_up.load(std::memory_order_relaxed); b >= 0) [[unlikely]]
+     return b;  // renut_diag_bench_cycle
+-  return REXCVAR_GET(banjo_renut_upscale_filter);
++  const int32_t jnx = JnxUpscaler(); return jnx >= 0 ? jnx : REXCVAR_GET(banjo_renut_upscale_filter);  // jabulaninx 0.9.99
+ }
+ bool HostMipsOn() {
+   static constinit std::atomic<int8_t> on{0};
 @@ -4394,7 +4394,7 @@ int DiagBuildDelayMs() {
  }
  
@@ -300,7 +322,7 @@ index 5b392692..bbdc4f0e 100644
      g_pmull_hash = PmullSelfTest();
      REXLOG_INFO("[renut] content hashes: {}", g_pmull_hash ? "PMULL CRC-64 (banjo_renut_pmull_hash)"
                                                             : "XXH3 (the PMULL self-test FAILED)");
-@@ -5135,3 +5135,99 @@ void NoteUpload(uint32_t guest_va, uint32_t width, uint32_t height, uint32_t for
+@@ -5135,3 +5135,114 @@ void NoteUpload(uint32_t guest_va, uint32_t width, uint32_t height, uint32_t for
    return line;
  }
  }  // namespace renut::gpu::host_batch
@@ -400,10 +422,34 @@ index 5b392692..bbdc4f0e 100644
 +              double(other_ticks) / 19200.0, text);
 +}
 +}  // namespace banjo::renut_gpu
++
++// jabulaninx 0.9.99 (the owner, 2026-12-31: "MAKO/FSR 1/Bilinear/Nearest neighbour upscaling (con opcion a desabilitarlo tambien)"): who
++// scales a picture smaller than the screen. At the end of the file: the profile (PGO) names functions by their line.
++REXCVAR_DEFINE_INT32(jnx_upscaler, -1, "JabulaniNX",
++                     "What scales the picture from banjo_renut_render_height_* to the screen's size (1280x720 handheld, 1920x1080 docked): "
++                     "-1 off (the console's own scaler, no GPU time of the game's), 3 nearest neighbour, 0 bilinear, 2 AMD FSR 1, 6 MAKO. "
++                     "Nothing to do where the picture already has the screen's size. Needs jnx_display_at_render_height")
++    .range(-1, 6)
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++namespace banjo::renut_gpu {
++int32_t JnxUpscaler() {
++  const int32_t v = REXCVAR_GET(jnx_upscaler);
++  return v == 0 || v == 2 || v == 3 || v == 6 ? v : -1;
++}
++}  // namespace banjo::renut_gpu
 diff --git a/app/src/renut_engine/gpu/banjo_renut_tuning.h b/app/src/renut_engine/gpu/banjo_renut_tuning.h
-index 6072d5e8..737527ff 100644
+index 6072d5e8..b92fa58b 100644
 --- a/app/src/renut_engine/gpu/banjo_renut_tuning.h
 +++ b/app/src/renut_engine/gpu/banjo_renut_tuning.h
+@@ -861,7 +861,7 @@ int32_t RenderHeightDocked();
+ int32_t DisplayHeightDocked();
+ bool ShrinksPlain(int32_t lines, int32_t display);  // port 1997 (renut_shrink_plain): an image of 'lines' for a display of 'display' is made smaller by the linear pass
+ bool PictureShrinksPlain();                         // so is the console's mode's fixed resolution, as set
+-int UpscaleFilter();
++int UpscaleFilter(); int32_t JnxUpscaler();
+ // pgr4-nx (2026-12-11, renut_diag_bench_cycle): at each GPU profile report, the next phase after N reports (render
+ // thread); the current phase's text, "" when off (the report line names it).
+ void BenchCycleOnReport();
 @@ -1032,7 +1032,7 @@ extern bool g_workload_on;  // deadpool_switch_profiler_counters, latched once (
  
  // banjo_renut_pmull_hash: chosen once, before the renderer's first draw (BeforeDeviceCreated), after a self-test.
@@ -728,7 +774,7 @@ index a9489f09..87995c71 100644
 +}
 +}  // namespace
 diff --git a/app/src/renut_engine/gpu/render/draw.cpp b/app/src/renut_engine/gpu/render/draw.cpp
-index 0e53dc6c..451c9435 100644
+index 0e53dc6c..ece8c269 100644
 --- a/app/src/renut_engine/gpu/render/draw.cpp
 +++ b/app/src/renut_engine/gpu/render/draw.cpp
 @@ -40634,7 +40634,7 @@ static_assert(kLevelReadbackGuestBytes == kResolveReadbackMostBytes);  // port 1
@@ -756,7 +802,25 @@ index 0e53dc6c..451c9435 100644
    CompleteLevelReadbacksLocked(slot);  // port 626 (nier_resolve_level_readback)
    std::vector<ResolveReadback> &list = g_resolve_readbacks[slot];
    if (list.empty())
-@@ -50252,3 +50254,111 @@ struct ReadWaitInstall {
+@@ -48634,7 +48636,7 @@ template <bool kUsual>
+ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearRect *source_rect,
+                                      u32 dest_texture_va, const d3d::TextureFetchConstant *dest_format,
+                                      i32 dest_x, i32 dest_y, u32 dest_level, u32 dest_slice,
+-                                     const float clear_color[4], float clear_depth, u32 clear_stencil);
++                                     const float clear_color[4], float clear_depth, u32 clear_stencil); static bool JnxPictureResolveLocked(const u32 *targets, u32 flags, const ClearRect *source_rect, u32 dest_texture_va, const d3d::TextureFetchConstant *dest_format, i32 dest_x, i32 dest_y, const float clear_color[4], float clear_depth, u32 clear_stencil);
+ // S4ep2-XBLA-nx (s4ep2_frame_capture): in a capture frame, the resolve's source before it and its destination after it.
+ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source_rect,
+                           u32 dest_texture_va, const d3d::TextureFetchConstant *dest_format,
+@@ -48644,7 +48646,7 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
+     half_layers::EndLocked();  // port 1767
+   if (g_smaa_strips.half) [[unlikely]]
+     SmaaAfterStripsLocked(nullptr);  // port 2272: the picture is taken, whether the other half came or not
+-  cpu_spike::InFrame();  // port 1190 (renut_diag_cpu_spike_ms, 0: none)
++  cpu_spike::InFrame(); if (g_jnx_picture && (dest_level | dest_slice | flags >> 26) == 0 && JnxPictureResolveLocked(targets, flags, source_rect, dest_texture_va, dest_format, dest_x, dest_y, clear_color, clear_depth, clear_stencil)) [[unlikely]] return;  // port 1190 (renut_diag_cpu_spike_ms, 0: none); jabulaninx 0.9.99
+   // Port 1626: a whole level 0 without a bias, and no rare key (kPwResolveWhole).
+   if ((dest_level | dest_slice | flags >> 26) == 0 && !Pw(PassWord(), kPwResolveWhole)) [[likely]] {
+     CountPass(kPassResolves);
+@@ -50252,3 +50254,168 @@ struct ReadWaitInstall {
  }  // namespace
  
  } // namespace renut::gpu
@@ -868,8 +932,65 @@ index 0e53dc6c..451c9435 100644
 +  list.clear();
 +}
 +}  // namespace renut::gpu
++
++// jabulaninx 0.9.99 (the owner, 2026-12-31: FXAA / SMAA, MAKO / FSR 1 / bilinear / nearest, dynamic resolution). The base runs its
++// anti-aliasing and its upscale behind the game's composite shader, which is not known for this game. Here they run on the finished
++// picture (HUD included), just before its resolve into the texture the Swap shows (g_scanout_vas: what the last presents showed).
++// At the end of the file: the profile (PGO) names functions by their line.
++namespace renut::gpu {
++// True: the resolve was done here (the picture was scaled, and the scaled one resolved). False: the caller resolves as always.
++[[gnu::noinline]] static bool JnxPictureResolveLocked(const u32 *targets, u32 flags, const ClearRect *source_rect, u32 dest_texture_va,
++                                                      const d3d::TextureFetchConstant *dest_format, i32 dest_x, i32 dest_y,
++                                                      const float clear_color[4], float clear_depth, u32 clear_stencil) {
++  if (!targets || !dest_texture_va || (flags & 7) >= 4 || UiRedirectedLocked())
++    return false;
++  if (std::find(std::begin(g_scanout_vas), std::end(g_scanout_vas), dest_texture_va) == std::end(g_scanout_vas))
++    return false;
++  static uint64_t last_frame = ~0ull;
++  const uint64_t frame = TextureFrameLocked();
++  if (frame == last_frame)
++    return false;
++  HostSurface *const surface = GetHostSurfaceLocked(targets[flags & 7]);
++  const bool whole = surface && surface->width >= 1280 && surface->height >= 720 &&
++                     (!source_rect || (source_rect->x1 <= 0 && source_rect->y1 <= 0 && source_rect->x2 >= 1280 && source_rect->y2 >= 720));
++  if (!whole || surface->depth || !surface->texture || surface->edram_wiped || surface->restore_held ||
++      surface->samples != plume::RenderSampleCount::COUNT_1) {
++    static uint32_t logged = 0;
++    if (LogLimited(logged, 8))
++      RGPU_INFO("[jnx picture] the resolve into {:08X} left as it is: target {}x{}, samples {}, whole {}", dest_texture_va,
++                surface ? surface->width : 0, surface ? surface->height : 0, surface ? int(surface->samples) : 0, whole);
++    return false;
++  }
++  if (!Video::EnsureCommandListLocked())
++    return false;
++  SyncBound(State());
++  last_frame = frame;
++  SyncColorViewLocked(surface);  // (as the resolve would)
++  const bool smaa = banjo::renut_gpu::SmaaOn(), fxaa = !smaa && banjo::renut_gpu::FxaaOn();
++  if (surface->handed && (smaa || fxaa))  // a texture that still shares this image gets its resolve drawn before the image changes
++    DepthHandOverBeforeBindLocked(surface, nullptr, 0);
++  const bool ran = CompositeHookRunLocked(surface, smaa, fxaa, false, false);
++  CompositeHookUnbind();
++  InvalidateFastDrawLocked();
++  const bool scaled = UiRedirectedLocked();
++  static uint32_t logged = 0;
++  if (LogLimited(logged, 4))
++    RGPU_INFO("[jnx picture] {}x{} into {:08X}: format {}, smoothed or scaled {}, scaled {}, flags {:X}", surface->scale.Size(surface->width),
++              surface->scale.Size(surface->height), dest_texture_va, u32(surface->format), ran, scaled, flags);
++  if (!scaled)
++    return false;
++  // The scaled picture answers for the target now: its resolve, without the clears; then those, on the 3D's target.
++  ResolveTargetsLockedImpl<false>(targets, flags & ~0x300u, source_rect, dest_texture_va, dest_format, dest_x, dest_y, 0, 0, clear_color,
++                                  clear_depth, clear_stencil);
++  JnxEndUiRedirectLocked();
++  InvalidateFastDrawLocked();
++  if (flags & 0x300u)
++    ResolveTargetsLockedImpl<false>(targets, flags, source_rect, 0, nullptr, 0, 0, 0, 0, clear_color, clear_depth, clear_stencil);
++  return true;
++}
++}  // namespace renut::gpu
 diff --git a/app/src/renut_engine/gpu/render/surfaces.cpp b/app/src/renut_engine/gpu/render/surfaces.cpp
-index e7c918e0..87fa9056 100644
+index e7c918e0..72380f0e 100644
 --- a/app/src/renut_engine/gpu/render/surfaces.cpp
 +++ b/app/src/renut_engine/gpu/render/surfaces.cpp
 @@ -65,6 +65,11 @@
@@ -884,21 +1005,42 @@ index e7c918e0..87fa9056 100644
  REXCVAR_DEFINE_BOOL(renut_ui_target_keep, true, "Banjo/Renut",
                      "The UI target (the HUD drawn at the display's resolution) kept across the composite target's new "
                      "images while its size, format and samples match (Gears-NX: one made a frame in its cutscenes). "
-@@ -1440,6 +1445,13 @@ void LatchResolutionScaleLocked() {
+@@ -695,7 +700,7 @@ static uint32_t MostSamplesLocked(uint32_t asked) {
+   surface.depth = d3d::IsDepthFormat(surface.format_word);
+   surface.sasrt_fixed16 = !surface.depth && (((u32(desc.ColorInfo) >> 16) & 0xF) == 4u ||
+                                              ((u32(desc.ColorInfo) >> 16) & 0xF) == 5u);  // sasrt-nx (2026-10-20)
+-  surface.samples = SampleCount(surface.info_word);
++  surface.samples = SampleCount(surface.info_word); if (surface.samples != plume::RenderSampleCount::COUNT_1) JnxNoteGuestMsaa(surface);  // jabulaninx 0.9.99
+   bool lowered = false;
+   // banjo-nx (2026-10-21, banjo_renut_portrait_msaa_samples, NOT exact, the user's call): the small targets the game makes
+   // with MSAA (the dialogue portrait's 96 x 96 box, 4x; colour and depth alike, so a framebuffer's attachments still
+@@ -1265,7 +1270,7 @@ void LatchResolutionScaleLocked() {
+   // gameplay frames (those with the final composite within the last kMenuFrames frames). renut_resolution is not taken.
+   if (IsDeko3D()) {
+     const bool docked = console_docked;
+-    const int32_t display = docked ? banjo::renut_gpu::DisplayHeightDocked() : 720;
++    const bool jnx_scaled = JnxPictureLatchLocked(docked); const int32_t display = !docked ? 720 : jnx_scaled ? 1080 : banjo::renut_gpu::DisplayHeightDocked();  // jabulaninx 0.9.99
+     const int32_t render =
+         docked ? banjo::renut_gpu::RenderHeightDocked() : banjo::renut_gpu::RenderHeightHandheld();
+     RenderScale display_scale, render_scale;
+@@ -1440,20 +1445,29 @@ void LatchResolutionScaleLocked() {
                                      : RenderScale{docked ? RenderScale::kDockedCode : RenderScale::kHandheldCode};
  #endif
      (void)render;
 +#if defined(PLUME_DEKO3D)
 +    // jabulaninx (2026-12-18): everything at the 3D's fixed height (jnx_display_at_render_height).
 +    static const bool all_at_render = REXCVAR_GET(jnx_display_at_render_height);
-+    const bool at_render = all_at_render && !count && render_scale.code != display_scale.code;
++    const bool at_render = all_at_render && !count && !jnx_scaled && render_scale.code != display_scale.code;
 +    if (at_render)
 +      display_scale = render_scale;
 +#endif
      g_frames_without_composite = g_composite_seen ? 0 : std::min(g_frames_without_composite + 1, kMenuFrames);
      g_composite_seen = false;
      ui = display_scale;
-@@ -1449,11 +1461,13 @@ void LatchResolutionScaleLocked() {
+     static const bool without_list = REXCVAR_GET(asura_renut_scale_without_composite_list) &&  // asura-nx
+                                      banjo::renut_gpu::SmaaAfterPsList().empty();
+-    scale = (without_list || g_frames_without_composite < kMenuFrames) ? render_scale : display_scale;
++    scale = (without_list || jnx_scaled || g_frames_without_composite < kMenuFrames) ? render_scale : display_scale;
  #if defined(PLUME_DEKO3D)
      // The swapchain at the display's size (from sa2-nx 1.0.3.1): the present scales the frame to it.
      static int32_t last_display = 0;
@@ -935,7 +1077,7 @@ index e7c918e0..87fa9056 100644
        DropTarget(it->first);
        it = g_unused_targets.erase(it);
      } else {
-@@ -3687,3 +3703,19 @@ void S4ForEachSurfaceLocked(void (*fn)(HostSurface *, void *), void *ctx) {
+@@ -3687,3 +3703,56 @@ void S4ForEachSurfaceLocked(void (*fn)(HostSurface *, void *), void *ctx) {
  }
  
  } // namespace renut::gpu
@@ -955,6 +1097,58 @@ index e7c918e0..87fa9056 100644
 +  static const int64_t ms = REXCVAR_GET(jnx_kept_target_ms);
 +  return ms > 250 && banjo::renut_gpu::MemoryLow() ? 250 : ms;  // 250: kUnusedTargetMs
 +}
++
++// jabulaninx 0.9.99: the anti-aliasing and the upscale of the finished picture (render/draw.cpp, JnxPictureResolveLocked).
++// At the end of the file: the profile (PGO) names functions by their line.
++namespace renut::gpu {
++bool g_jnx_picture = false;
++// Which targets the game itself makes with MSAA (msaa_level acts on those alone).
++void JnxNoteGuestMsaa(const HostSurface &surface) {
++  static uint32_t logged = 0;
++  if (logged++ < 24)
++    RGPU_INFO("[jnx msaa] target {:08X} {}x{} {}: the game asks for {} samples", surface.guest_va, surface.width, surface.height,
++              surface.depth ? "depth" : "colour", u32(surface.samples));
++}
++// Once a frame, at the Swap's latch. True: the 3D is drawn at its own height (fixed or dynamic) and the picture is then scaled to the
++// screen's size by the game's GPU; false: one size for everything, and the console's scaler (jnx_display_at_render_height), as 0.9.9.
++bool JnxPictureLatchLocked(bool docked) {
++  static const bool all_at_render = REXCVAR_GET(jnx_display_at_render_height);
++  const bool scaled = all_at_render && IsDeko3D() && (banjo::renut_gpu::JnxUpscaler() >= 0 || DynamicModeOn(docked));
++  const bool smoothed = banjo::renut_gpu::SmaaOn() || banjo::renut_gpu::FxaaOn();
++  g_jnx_picture = all_at_render && (scaled || smoothed);
++  static int last = -1;
++  if (const int now = (scaled ? 1 : 0) | (smoothed ? 2 : 0) | (banjo::renut_gpu::UpscaleFilter() << 2); now != last) {
++    last = now;
++    RGPU_INFO("[jnx picture] upscaler {} ({}), anti-aliasing {}", banjo::renut_gpu::JnxUpscaler(),
++              scaled ? "the game's GPU to the screen's size" : "the console's scaler",
++              banjo::renut_gpu::SmaaOn() ? "SMAA" : smoothed ? "FXAA" : "off");
++  }
++  return scaled;
++}
++// The frame's redirect to the scaled picture, ended before the Swap: what comes after the resolve (its clears) is the 3D target's.
++void JnxEndUiRedirectLocked() {
++  if (!g_ui.redirect)
++    return;
++  g_ui.redirect = false;
++  NoteUiRedirects();
++  TargetsStateChangedLocked();
++}
++}  // namespace renut::gpu
+diff --git a/app/src/renut_engine/gpu/render/surfaces.h b/app/src/renut_engine/gpu/render/surfaces.h
+index 36229e99..c317b567 100644
+--- a/app/src/renut_engine/gpu/render/surfaces.h
++++ b/app/src/renut_engine/gpu/render/surfaces.h
+@@ -621,4 +621,10 @@ uint64_t NewImageGenerationLocked();
+ plume::RenderFramebuffer *GetFramebufferLocked(HostSurface *const *colors, uint32_t color_count,
+                                                HostSurface *depth);
+ 
++// jabulaninx 0.9.99: see the ends of render/surfaces.cpp and render/draw.cpp.
++extern bool g_jnx_picture;  // the finished picture is smoothed or scaled this frame
++bool JnxPictureLatchLocked(bool docked);
++void JnxEndUiRedirectLocked();
++void JnxNoteGuestMsaa(const HostSurface &surface);
++
+ } // namespace renut::gpu
 diff --git a/app/src/renut_engine/perf/frame_stats.cpp b/app/src/renut_engine/perf/frame_stats.cpp
 index 6e8427a7..8ee3f875 100644
 --- a/app/src/renut_engine/perf/frame_stats.cpp
