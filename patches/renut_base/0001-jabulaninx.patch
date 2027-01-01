@@ -1117,7 +1117,7 @@ index e7c918e0..72380f0e 100644
 +  const bool smoothed = banjo::renut_gpu::SmaaOn() || banjo::renut_gpu::FxaaOn();
 +  g_jnx_picture = all_at_render && (scaled || smoothed);
 +  static int last = -1;
-+  if (const int now = (scaled ? 1 : 0) | (smoothed ? 2 : 0) | (banjo::renut_gpu::UpscaleFilter() << 2); now != last) {
++  if (const int now = (scaled ? 1 : 0) | (!smoothed ? 0 : banjo::renut_gpu::SmaaOn() ? 4 : 2) | (banjo::renut_gpu::UpscaleFilter() << 3); now != last) {
 +    last = now;
 +    RGPU_INFO("[jnx picture] upscaler {} ({}), anti-aliasing {}", banjo::renut_gpu::JnxUpscaler(),
 +              scaled ? "the game's GPU to the screen's size" : "the console's scaler",
