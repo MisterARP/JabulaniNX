@@ -15,6 +15,8 @@ banjo_renut_render_height_docked = 720
 # 0.9.99, also in the in-game menu (L + R + -): all off = as 0.9.9
 renut_aa_handheld = "Off"       # anti-aliasing of the whole picture: "Off", "FXAA" or "SMAA"
 renut_aa_docked = "Off"
+msaa_level_handheld = 1         # MSAA of the 3D targets the game marks: 1 off, 2 or 4
+msaa_level_docked = 1
 jnx_upscaler = -1               # a smaller picture to the screen's size: -1 the console's scaler, 3 nearest, 0 bilinear, 2 FSR 1, 6 MAKO
 
 jnx_display_at_render_height = true

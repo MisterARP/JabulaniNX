@@ -29,7 +29,7 @@ std::unique_ptr<blur::GameMenuDialog> g_menu;
 struct Texts {
   const char *cap, *handheld, *docked, *four_core;
   // 0.9.99: anti-aliasing, upscaling, dynamic resolution.
-  const char *aa, *upscaler_name, *upscaler, *off, *nearest, *bilinear, *mako_sharp, *dyn_handheld, *dyn_docked;
+  const char *aa, *upscaler_name, *upscaler, *off, *nearest, *bilinear, *mako_sharp, *dyn_handheld, *dyn_docked, *msaa;
 };
 // The game's three languages (data/loc/locale.big: eng_us, spa_mx, fre_fr).
 constexpr Texts kEnglish = {
@@ -52,7 +52,9 @@ constexpr Texts kEnglish = {
     "has room. It replaces the handheld resolution above. A change of size can be felt as a short hitch. Off is the "
     "default value.",
     "On the TV, draws between 1280x720 and 1920x1080: fewer pixels when the graphics chip falls behind, more when it has "
-    "room. It replaces the TV resolution above. A change of size can be felt as a short hitch. Off is the default value."};
+    "room. It replaces the TV resolution above. A change of size can be felt as a short hitch. Off is the default value.",
+    "Smooths the edges of the 3D objects the game itself marks, not its texts. 4x is smoother than 2x and weighs more on the "
+    "graphics chip, most of all when the teams walk out. Off is the default value."};
 constexpr Texts kSpanish = {
     "El máximo de fotogramas por segundo. No, el valor recomendado: sin límite.",
     "El tamaño de toda la imagen en modo portátil. 1280x720 es el valor por defecto: uno menor, como "
@@ -74,7 +76,9 @@ constexpr Texts kSpanish = {
     "el valor por defecto.",
     "En la TV, dibuja entre 1280x720 y 1920x1080: menos píxeles cuando el chip gráfico no llega, más cuando le sobra. "
     "Sustituye a la resolución de TV de arriba. Un cambio de tamaño puede notarse como un tirón breve. No es el valor "
-    "por defecto."};
+    "por defecto.",
+    "Suaviza los bordes de los objetos 3D que marca el propio juego, sin tocar los textos. 4x suaviza más que 2x y carga más "
+    "el chip gráfico, sobre todo en la salida de los equipos. No es el valor por defecto."};
 constexpr Texts kFrench = {
     "Le maximum d'images par seconde. Non, la valeur conseillée : sans limite.",
     "La taille de toute l'image en mode portable. 1280x720 est la valeur par défaut : plus petite, comme "
@@ -96,7 +100,9 @@ constexpr Texts kFrench = {
     "est la valeur par défaut.",
     "Sur la TV, dessine entre 1280x720 et 1920x1080 : moins de pixels quand la puce graphique ne suit pas, plus quand elle "
     "a de la marge. Remplace la résolution TV ci-dessus. Un changement de taille peut causer un bref à-coup. Non est la "
-    "valeur par défaut."};
+    "valeur par défaut.",
+    "Lisse les bords des objets 3D que le jeu lui-même désigne, sans toucher aux textes. 4x lisse plus que 2x et charge plus "
+    "la puce graphique, surtout à l'entrée des équipes. Non est la valeur par défaut."};
 
 // Only the choices named, in that order; the first is the default unless said otherwise.
 void Keep(Setting& s, std::initializer_list<const char*> raws, int default_choice = 0) {
@@ -138,7 +144,8 @@ Setting UpscalerRow(const Texts& t, const Setting& like) {
 }
 
 // The base's anti-aliasing rows act here since 0.9.99 (on the finished picture: render/draw.cpp, JnxPictureResolveLocked), with the
-// two kinds tried; its dynamic resolution rows too. Left out: MSAA (not seen to act), TAA and CMAA2 (they need the scene before the
+// two kinds tried; its dynamic resolution rows too. MSAA acts on the targets the game
+// marks (seen on the console, 2026-12-31). Left out: TAA and CMAA2 (they need the scene before the
 // HUD). Left out, because it would turn A and B round in the menus: the Xbox layout
 // (jnx_menu_confirm_a counts on it). The profiler window has no row.
 void Rows(std::vector<Setting>& rows, int language_row, const std::string&) {
@@ -147,7 +154,8 @@ void Rows(std::vector<Setting>& rows, int language_row, const std::string&) {
   for (const char* key : {"language", "frame_cap", "banjo_renut_render_height_handheld",
                           "banjo_renut_render_height_docked", "banjo_renut_dynamic_resolution_handheld",
                           "banjo_renut_dynamic_resolution_docked", "banjo_renut_upscale_filter", "renut_mako_sharpness",
-                          "renut_aa_handheld", "renut_aa_docked", "ssasr_brightness", "input_rumble", "four_core_mode",
+                          "renut_aa_handheld", "renut_aa_docked", "msaa_level", "msaa_level_handheld",
+                          "msaa_level_docked", "ssasr_brightness", "input_rumble", "four_core_mode",
                           "input_menu_combo", "menu_color", "menu_background_opacity"}) {
     for (Setting& s : rows) {
       if (s.key != key) continue;
@@ -172,6 +180,9 @@ void Rows(std::vector<Setting>& rows, int language_row, const std::string&) {
       } else if (s.key == "renut_aa_handheld" || s.key == "renut_aa_docked") {
         Keep(s, {"Off", "FXAA", "SMAA"});
         s.help = t.aa;
+      } else if (s.key.starts_with("msaa_level")) {  // one row, or one a mode (MsaaPerMode)
+        Keep(s, {"1", "2", "4"});
+        s.help = t.msaa;
       } else if (s.key == "banjo_renut_dynamic_resolution_handheld" || s.key == "banjo_renut_dynamic_resolution_docked") {
         Keep(s, {"false", "true"});
         s.help = s.key == "banjo_renut_dynamic_resolution_docked" ? t.dyn_docked : t.dyn_handheld;

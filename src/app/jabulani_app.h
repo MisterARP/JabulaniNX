@@ -196,6 +196,8 @@ class JabulaniApp : public rex::ReXApp {
         // own render targets, so a change finds them made.
         "banjo_renut_dynamic_gpu_ms = 15.5\n"
         "banjo_renut_dynamic_docked_low = 720\n"
+        "msaa_level_handheld = 1\n"  // 0.9.99: a row a mode in the menu; off
+        "msaa_level_docked = 1\n"
         "renut_dynamic_code_per_step = true\n"
         // The owner (2026-12-18): a fixed 960x540 3D image from now on, handheld and docked (the HUD and the output
         // stay at the display's size), no dynamic resolution. Since 2026-12-31 it is 1280x720. Dynamic resolution,
