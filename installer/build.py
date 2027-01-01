@@ -107,8 +107,9 @@ def memory_gb():
 
 
 def compile_jobs(jobs, memory):
-    """The biggest files need up to 4 GB each to compile, and Windows and the browser about 3 GB."""
-    return max(1, min(jobs, int((memory - 3) // 4))) if memory else jobs
+    """The biggest files need up to 4 GB each to compile, and Windows and the browser about 3 GB. At 4 GB a job
+    a PC with 24 GB was left with 0.3 free."""
+    return max(1, min(jobs, int((memory - 3) // 5))) if memory else jobs
 
 
 class Builder:
