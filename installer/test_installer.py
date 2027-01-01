@@ -3,6 +3,7 @@
 
     python installer/test_installer.py
 """
+import io
 import json
 import os
 import struct
@@ -144,6 +145,31 @@ class Installer(unittest.TestCase):
     def test_page_and_builder_accept_the_same_disc(self):
         page = json.load(open(os.path.join(build.ROOT, 'web', 'game.json'), encoding='utf-8'))
         self.assertEqual(page, {k: build.GAME[k] for k in ('sha256', 'disc', 'packs')})
+
+
+class Put(unittest.TestCase):
+    def test_a_piece_may_come_again(self):
+        """The page sends a piece again when the connection dropped, whether the piece had arrived, in part or not at all."""
+        with tempfile.TemporaryDirectory() as d:
+            dest = os.path.join(d, 'f')
+
+            def put(at, data, length=None):
+                request = mock.Mock(rfile=io.BytesIO(data))
+                with mock.patch.object(install, 'place', return_value=dest):
+                    install.Handler.put(request, 'f', at, 9, length or len(data))
+
+            put(0, b'abcd')
+            put(0, b'abcd')
+            with self.assertRaises(OSError):
+                put(4, b'ef', 3)
+            put(4, b'efg')
+            with self.assertRaises(ValueError):
+                put(8, b'i')
+            put(7, b'hi')
+            put(7, b'hi')
+            with open(dest, 'rb') as f:
+                self.assertEqual(f.read(), b'abcdefghi')
+            self.assertEqual(os.listdir(d), ['f'])
 
 
 if __name__ == '__main__':

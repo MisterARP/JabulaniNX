@@ -320,14 +320,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(500, {'error': str(e)})
 
     def put(self, name, at, size, length):
-        """One piece of a file, in order. The file gets its name when its last piece is in."""
+        """One piece of a file, in order; the page may send a piece again when the connection dropped. The file gets its name
+        when its last piece is in."""
         dest = place(name, size)
         if not dest or STATE['job'] or not 0 <= at <= at + length <= size:
             raise ValueError(name)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        if at and (not os.path.isfile(dest + '.part') or os.path.getsize(dest + '.part') != at):
+        part = dest + '.part'
+        if at and not os.path.isfile(part) and at + length == size and os.path.isfile(dest) and os.path.getsize(dest) == size:
+            os.replace(dest, part)  # the last piece again: only its answer was lost
+        if at and (not os.path.isfile(part) or os.path.getsize(part) < at):
             raise ValueError(name)
-        with open(dest + '.part', 'ab' if at else 'wb') as f:
+        with open(part, 'r+b' if at else 'wb') as f:
+            f.seek(at)
+            f.truncate()
             left = length
             while left:
                 block = self.rfile.read(min(left, 1 << 20))
@@ -336,7 +342,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 f.write(block)
                 left -= len(block)
         if at + length == size:
-            os.replace(dest + '.part', dest)
+            os.replace(part, dest)
         self.answer(200, {})
 
 
